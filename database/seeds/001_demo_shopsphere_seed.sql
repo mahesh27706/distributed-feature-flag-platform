@@ -8,7 +8,8 @@ START TRANSACTION;
 INSERT INTO organizations (id, name, slug, plan_tier) VALUES
   (1, 'ShopSphere Commerce', 'shopsphere', 'PRO'),
   (2, 'NimbusPay Fintech', 'nimbuspay', 'FREE')
-ON DUPLICATE KEY UPDATE name = VALUES(name), plan_tier = VALUES(plan_tier);
+AS new_row
+ON DUPLICATE KEY UPDATE name = new_row.name, plan_tier = new_row.plan_tier;
 
 -- 2. Platform Users
 INSERT INTO platform_users (id, email, password_hash, full_name, is_active) VALUES
@@ -16,7 +17,8 @@ INSERT INTO platform_users (id, email, password_hash, full_name, is_active) VALU
   (2, 'dev@shopsphere.local', '$2b$10$DEVONLYPLACEHOLDERHASH0000000000000000000000000000002', 'Rohan Verma (Developer)', TRUE),
   (3, 'viewer@shopsphere.local', '$2b$10$DEVONLYPLACEHOLDERHASH0000000000000000000000000000003', 'Meera Nair (Viewer)', TRUE),
   (4, 'admin@nimbuspay.local', '$2b$10$DEVONLYPLACEHOLDERHASH0000000000000000000000000000004', 'Kabir Shah (Nimbus Admin)', TRUE)
-ON DUPLICATE KEY UPDATE full_name = VALUES(full_name);
+AS new_row
+ON DUPLICATE KEY UPDATE full_name = new_row.full_name;
 
 -- 3. Organization Memberships (RBAC)
 INSERT INTO organization_memberships (id, organization_id, platform_user_id, role, invited_by) VALUES
@@ -24,14 +26,16 @@ INSERT INTO organization_memberships (id, organization_id, platform_user_id, rol
   (2, 1, 2, 'DEVELOPER', 1),
   (3, 1, 3, 'VIEWER', 1),
   (4, 2, 4, 'ADMIN', NULL)
-ON DUPLICATE KEY UPDATE role = VALUES(role);
+AS new_row
+ON DUPLICATE KEY UPDATE role = new_row.role;
 
 -- 4. Projects
 INSERT INTO projects (id, organization_id, name, project_key, description, created_by) VALUES
   (1, 1, 'ShopSphere Web Store', 'shopsphere-web', 'Main e-commerce storefront and checkout service', 1),
   (2, 1, 'ShopSphere Mobile API', 'shopsphere-mobile', 'Backend-for-frontend serving iOS and Android apps', 2),
   (3, 2, 'NimbusPay Core Gateway', 'nimbuspay-core', 'Separate tenant project for isolation testing', 4)
-ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description);
+AS new_row
+ON DUPLICATE KEY UPDATE name = new_row.name, description = new_row.description;
 
 -- 5. Environments
 INSERT INTO environments (id, organization_id, project_id, name, env_key, is_production, sort_order, config_version) VALUES
@@ -41,7 +45,8 @@ INSERT INTO environments (id, organization_id, project_id, name, env_key, is_pro
   (4, 1, 2, 'Development', 'development', FALSE, 1, 1),
   (5, 1, 2, 'Production', 'production', TRUE, 2, 1),
   (6, 2, 3, 'Production', 'production', TRUE, 1, 1)
-ON DUPLICATE KEY UPDATE name = VALUES(name), is_production = VALUES(is_production);
+AS new_row
+ON DUPLICATE KEY UPDATE name = new_row.name, is_production = new_row.is_production;
 
 -- 6. Application Users (End users evaluated by SDKs)
 INSERT INTO application_users (id, organization_id, project_id, external_user_id, attributes_json) VALUES
@@ -50,13 +55,15 @@ INSERT INTO application_users (id, organization_id, project_id, external_user_id
   (3, 1, 1, 'customer_1003', JSON_OBJECT('plan', 'premium', 'country', 'Singapore', 'appVersion', '2.5.0')),
   (4, 1, 1, 'internal_tester_01', JSON_OBJECT('plan', 'enterprise', 'country', 'India', 'internal', TRUE)),
   (5, 2, 3, 'nimbus_acct_9001', JSON_OBJECT('tier', 'gold', 'country', 'India'))
-ON DUPLICATE KEY UPDATE attributes_json = VALUES(attributes_json);
+AS new_row
+ON DUPLICATE KEY UPDATE attributes_json = new_row.attributes_json;
 
 -- 7. User Groups & Group Memberships
 INSERT INTO user_groups (id, organization_id, project_id, group_key, name, description, created_by) VALUES
   (1, 1, 1, 'beta_testers', 'Beta Testers', 'Internal QA and early-access shoppers', 2),
   (2, 1, 1, 'vip_india', 'VIP India Cohort', 'High-value Indian shoppers', 1)
-ON DUPLICATE KEY UPDATE name = VALUES(name);
+AS new_row
+ON DUPLICATE KEY UPDATE name = new_row.name;
 
 INSERT IGNORE INTO group_memberships (id, organization_id, project_id, group_id, application_user_id) VALUES
   (1, 1, 1, 1, 4),
@@ -115,10 +122,11 @@ INSERT INTO feature_flags (
     'BOOLEAN', CAST('false' AS JSON), CAST('true' AS JSON), FALSE, 0.00,
     'v1', NULL, NULL, FALSE, 30, 1, 4, 4
   )
+AS new_row
 ON DUPLICATE KEY UPDATE
-  is_enabled = VALUES(is_enabled),
-  rollout_percentage = VALUES(rollout_percentage),
-  targeting_rules_json = VALUES(targeting_rules_json);
+  is_enabled = new_row.is_enabled,
+  rollout_percentage = new_row.rollout_percentage,
+  targeting_rules_json = new_row.targeting_rules_json;
 
 -- 9. Rollout History
 INSERT IGNORE INTO flag_rollouts (

@@ -1,27 +1,43 @@
 # Development Setup
 
 ## Prerequisites
-Git, Node.js LTS/npm, MySQL 8. VS Code recommended. Redis/Kafka/Docker are added later.
+- Git
+- Node.js 18+ LTS & npm
+- MySQL 8 (local installation or Docker)
 
-## Clone
-```bash
-git clone <repository-url>
-cd distributed-feature-flag-platform
+## 1. Install Dependencies
+From the repository root:
+```powershell
+npm install
 ```
 
-## Database
-Create local database:
+## 2. Configure Environment
+Copy `.env.example` to `.env` in the repository root and set your local MySQL credentials:
+```powershell
+Copy-Item .env.example .env
+```
+Never commit `.env`.
+
+## 3. Initialize & Seed Database
+Create the database once in MySQL:
 ```sql
-CREATE DATABASE feature_flag_platform;
+CREATE DATABASE IF NOT EXISTS feature_flag_platform
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
 ```
-Apply migrations in order; seed data is local development only.
+Then run migrations and local seed data from the repository root:
+```powershell
+npm run db:migrate
+npm run db:seed
+```
 
-## Environment
-Copy `.env.example` to `.env` and fill local values. Never commit `.env`.
-
-Backend/frontend setup instructions will be added when packages are initialized.
-
-## Troubleshooting
-- Confirm MySQL is running and port/credentials are correct.
-- Check `node -v` and `npm -v`.
-- Do not share secrets in issues/screenshots.
+## 4. Run Backend & Tests
+```powershell
+npm run typecheck
+npm test
+npm run dev:backend
+```
+Once running, open:
+- Health check: `http://localhost:3000/api/v1/health`
+- Readiness check (MySQL): `http://localhost:3000/api/v1/ready`
+- Swagger API Docs: `http://localhost:3000/api/v1/docs`

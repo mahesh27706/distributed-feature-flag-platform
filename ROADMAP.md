@@ -18,11 +18,11 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** reproducible schema and seed data.
 
 ## Phase 2 — Backend foundation
-- [ ] Node + TypeScript + Express
-- [ ] Config validation and MySQL connection pool
-- [ ] Logging, error handling, request validation
-- [ ] Health/readiness endpoints, API versioning
-- [ ] OpenAPI documentation and unit tests
+- [x] Node + TypeScript + Express
+- [x] Config validation and MySQL connection pool
+- [x] Logging, error handling, request validation
+- [x] Health/readiness endpoints, API versioning
+- [x] OpenAPI documentation and unit tests
 **Deliverable:** running API connected to MySQL.
 
 ## Phase 3 — Authentication and tenancy
