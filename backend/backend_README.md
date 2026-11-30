@@ -10,6 +10,9 @@ Node.js + TypeScript + Express modular monolith for the Distributed Feature Flag
   - `health/` — liveness and readiness probes
   - `auth/` — registration, login, bcrypt password hashing, JWT access tokens, refresh token rotation, logout
   - `organizations/` — multi-tenant organization management and RBAC membership APIs
+  - `projects/` — projects, environments, and scoped SDK keys with rotation grace windows
+  - `flags/` — typed feature flags, targeting rule schemas, prerequisites, staleness metadata, production kill-switch safety, rollout history, and environment promotion preview/apply
+  - `audit/` — paginated organization audit history
 - `src/scripts/` — Migration and seed runners (`migrate.ts`, `seed.ts`).
 
 ## Commands (from repository root)
@@ -25,3 +28,10 @@ npm run dev:backend
 - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
 - `GET/POST /api/v1/organizations`, `GET /api/v1/organizations/:orgId`
 - `GET/POST /api/v1/organizations/:orgId/members`, `PATCH/DELETE /api/v1/organizations/:orgId/members/:userId`
+- `GET/POST /api/v1/organizations/:orgId/projects`, `GET/PATCH /api/v1/organizations/:orgId/projects/:projectId`
+- `POST /api/v1/organizations/:orgId/projects/:projectId/environments`
+- `GET/POST /api/v1/organizations/:orgId/projects/:projectId/environments/:environmentId/sdk-keys`, `POST .../rotate`, `DELETE .../:keyId`
+- `GET/POST /api/v1/organizations/:orgId/environments/:environmentId/flags`
+- `GET/PATCH/DELETE /api/v1/organizations/:orgId/flags/:flagId`, `POST .../toggle`, `GET .../rollouts`
+- `POST /api/v1/organizations/:orgId/projects/:projectId/promote/preview`, `POST .../promote/apply`
+- `GET /api/v1/organizations/:orgId/audit-logs`
