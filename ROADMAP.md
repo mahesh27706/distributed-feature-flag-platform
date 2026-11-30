@@ -33,11 +33,11 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** protected tenant-safe API.
 
 ## Phase 4 — Flag management
-- [ ] Project/environment APIs & env-to-env promotion diff
-- [ ] Flag CRUD, typed values, prerequisites, and staleness settings
-- [ ] Enable/disable kill switch with audit reason prompt
-- [ ] Configuration versioning and audit history
-- [ ] Scoped SDK keys & safe key rotation
+- [x] Project/environment APIs & env-to-env promotion diff
+- [x] Flag CRUD, typed values, prerequisites, and staleness settings
+- [x] Enable/disable kill switch with audit reason prompt
+- [x] Configuration versioning and audit history
+- [x] Scoped SDK keys & safe key rotation
 **Deliverable:** flags managed through API.
 
 ## Phase 5 — Evaluation engine

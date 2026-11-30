@@ -10,9 +10,14 @@ import { createAuthGuards } from './common/middleware/auth';
 import { errorHandler, notFoundHandler } from './common/middleware/error-handler';
 import { requestIdMiddleware } from './common/middleware/request-id';
 import { openApiSpec } from './docs/openapi';
+import { AuditRepository, MySqlAuditRepository } from './modules/audit/audit.repository';
+import { createAuditRouter } from './modules/audit/audit.routes';
 import { AuthRepository, MySqlAuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
+import { FlagsRepository, MySqlFlagsRepository } from './modules/flags/flags.repository';
+import { createFlagsRouter } from './modules/flags/flags.routes';
+import { FlagsService } from './modules/flags/flags.service';
 import { createHealthRouter } from './modules/health/health.routes';
 import {
   MySqlOrganizationsRepository,
@@ -20,6 +25,12 @@ import {
 } from './modules/organizations/organizations.repository';
 import { createOrganizationsRouter } from './modules/organizations/organizations.routes';
 import { OrganizationsService } from './modules/organizations/organizations.service';
+import {
+  MySqlProjectsRepository,
+  ProjectsRepository
+} from './modules/projects/projects.repository';
+import { createProjectsRouter } from './modules/projects/projects.routes';
+import { ProjectsService } from './modules/projects/projects.service';
 
 export interface CreateAppOptions {
   corsOrigin?: string;
@@ -32,6 +43,9 @@ export interface CreateAppOptions {
   bcryptRounds?: number;
   authRepo?: AuthRepository;
   organizationsRepo?: OrganizationsRepository;
+  projectsRepo?: ProjectsRepository;
+  flagsRepo?: FlagsRepository;
+  auditRepo?: AuditRepository;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -78,6 +92,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   const authRepo = options.authRepo ?? new MySqlAuthRepository(getPool());
   const organizationsRepo = options.organizationsRepo ?? new MySqlOrganizationsRepository(getPool());
+  const projectsRepo = options.projectsRepo ?? new MySqlProjectsRepository(getPool());
+  const flagsRepo = options.flagsRepo ?? new MySqlFlagsRepository(getPool());
+  const auditRepo = options.auditRepo ?? new MySqlAuditRepository(getPool());
 
   const authService = new AuthService(authRepo, {
     jwtAccessSecret,
@@ -85,8 +102,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
     refreshTokenTtlDays,
     bcryptRounds
   });
-
   const organizationsService = new OrganizationsService(organizationsRepo, bcryptRounds);
+  const projectsService = new ProjectsService(projectsRepo);
+  const flagsService = new FlagsService(flagsRepo);
 
   const guards = createAuthGuards({
     jwtAccessSecret,
@@ -100,6 +118,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createAuthRouter(authService, guards, { enableRateLimit: options.enableRateLimit })
   );
   v1Router.use('/organizations', createOrganizationsRouter(organizationsService, guards));
+  v1Router.use('/organizations/:orgId/projects', createProjectsRouter(projectsService, guards));
+  v1Router.use('/organizations/:orgId', createFlagsRouter(flagsService, guards));
+  v1Router.use('/organizations/:orgId/audit-logs', createAuditRouter(auditRepo, guards));
+
   v1Router.get('/openapi.json', (_req, res) => {
     res.status(200).json(openApiSpec);
   });

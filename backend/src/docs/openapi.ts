@@ -2,7 +2,7 @@ export const openApiSpec = {
   openapi: '3.0.3',
   info: {
     title: 'Distributed Feature Flag & Telemetry Platform API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
       'REST API for feature flag management, deterministic evaluation, and separated evaluation/exposure/conversion telemetry.'
   },
@@ -15,16 +15,17 @@ export const openApiSpec = {
   tags: [
     { name: 'Health', description: 'Liveness and readiness probes' },
     { name: 'Auth', description: 'Registration, login, token rotation, and current profile' },
-    { name: 'Organizations', description: 'Multi-tenant organization and RBAC member management' }
+    { name: 'Organizations', description: 'Multi-tenant organization and RBAC member management' },
+    { name: 'Projects', description: 'Projects, environments, and scoped SDK key management' },
+    { name: 'Flags', description: 'Feature flags, kill switch, rollout history, and env promotion' },
+    { name: 'Audit', description: 'Organization-wide configuration change history' }
   ],
   paths: {
     '/health': {
       get: {
         tags: ['Health'],
         summary: 'Liveness check',
-        responses: {
-          '200': { description: 'Service is alive' }
-        }
+        responses: { '200': { description: 'Service is alive' } }
       }
     },
     '/ready': {
@@ -49,20 +50,17 @@ export const openApiSpec = {
                 type: 'object',
                 required: ['email', 'password', 'fullName', 'organizationName'],
                 properties: {
-                  email: { type: 'string', format: 'email', example: 'founder@acme.dev' },
-                  password: { type: 'string', minLength: 8, example: 'StrongPass123!' },
-                  fullName: { type: 'string', example: 'Asha Patel' },
-                  organizationName: { type: 'string', example: 'Acme Corp' },
-                  organizationSlug: { type: 'string', example: 'acme-corp' }
+                  email: { type: 'string', format: 'email' },
+                  password: { type: 'string', minLength: 8 },
+                  fullName: { type: 'string' },
+                  organizationName: { type: 'string' },
+                  organizationSlug: { type: 'string' }
                 }
               }
             }
           }
         },
-        responses: {
-          '201': { description: 'Account and organization created with access & refresh tokens' },
-          '409': { description: 'Email or organization slug already exists' }
-        }
+        responses: { '201': { description: 'Account and organization created' } }
       }
     },
     '/auth/login': {
@@ -84,57 +82,21 @@ export const openApiSpec = {
             }
           }
         },
-        responses: {
-          '200': { description: 'Authenticated' },
-          '401': { description: 'Invalid credentials' }
-        }
+        responses: { '200': { description: 'Authenticated' } }
       }
     },
     '/auth/refresh': {
       post: {
         tags: ['Auth'],
         summary: 'Rotate a refresh token and obtain a new access token',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['refreshToken'],
-                properties: {
-                  refreshToken: { type: 'string' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          '200': { description: 'New token pair issued' },
-          '401': { description: 'Invalid, expired, or revoked refresh token' }
-        }
+        responses: { '200': { description: 'New token pair issued' } }
       }
     },
     '/auth/logout': {
       post: {
         tags: ['Auth'],
         summary: 'Revoke a refresh token',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['refreshToken'],
-                properties: {
-                  refreshToken: { type: 'string' }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          '204': { description: 'Refresh token revoked' }
-        }
+        responses: { '204': { description: 'Refresh token revoked' } }
       }
     },
     '/auth/me': {
@@ -142,10 +104,7 @@ export const openApiSpec = {
         tags: ['Auth'],
         summary: 'Get authenticated user profile and organization memberships',
         security: [{ BearerAuth: [] }],
-        responses: {
-          '200': { description: 'Current user profile and organizations' },
-          '401': { description: 'Unauthorized' }
-        }
+        responses: { '200': { description: 'Current user profile and organizations' } }
       }
     },
     '/organizations': {
@@ -153,14 +112,53 @@ export const openApiSpec = {
         tags: ['Organizations'],
         summary: 'List organizations the current user belongs to',
         security: [{ BearerAuth: [] }],
-        responses: {
-          '200': { description: 'List of organizations' }
-        }
+        responses: { '200': { description: 'List of organizations' } }
       },
       post: {
         tags: ['Organizations'],
-        summary: 'Create a new organization (caller becomes ADMIN)',
+        summary: 'Create a new organization',
         security: [{ BearerAuth: [] }],
+        responses: { '201': { description: 'Organization created' } }
+      }
+    },
+    '/organizations/{orgId}': {
+      get: {
+        tags: ['Organizations'],
+        summary: 'Get organization details',
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { '200': { description: 'Organization summary' } }
+      }
+    },
+    '/organizations/{orgId}/members': {
+      get: {
+        tags: ['Organizations'],
+        summary: 'List organization members',
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { '200': { description: 'Member list' } }
+      },
+      post: {
+        tags: ['Organizations'],
+        summary: 'Add or provision a member (ADMIN only)',
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { '201': { description: 'Member added' } }
+      }
+    },
+    '/organizations/{orgId}/projects': {
+      get: {
+        tags: ['Projects'],
+        summary: 'List projects and environments in organization',
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { '200': { description: 'Project list' } }
+      },
+      post: {
+        tags: ['Projects'],
+        summary: 'Create project (auto-creates development, staging, production environments)',
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
         requestBody: {
           required: true,
           content: {
@@ -169,77 +167,85 @@ export const openApiSpec = {
                 type: 'object',
                 required: ['name'],
                 properties: {
-                  name: { type: 'string', example: 'ShopSphere Labs' },
-                  slug: { type: 'string', example: 'shopsphere-labs' }
+                  name: { type: 'string', example: 'ShopSphere Web' },
+                  projectKey: { type: 'string', example: 'shopsphere-web' },
+                  description: { type: 'string' }
                 }
               }
             }
           }
         },
-        responses: {
-          '201': { description: 'Organization created' }
-        }
+        responses: { '201': { description: 'Project created' } }
       }
     },
-    '/organizations/{orgId}': {
-      get: {
-        tags: ['Organizations'],
-        summary: 'Get organization details (member required)',
+    '/organizations/{orgId}/projects/{projectId}/environments': {
+      post: {
+        tags: ['Projects'],
+        summary: 'Create an additional environment in a project',
         security: [{ BearerAuth: [] }],
-        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
-        responses: {
-          '200': { description: 'Organization summary' },
-          '403': { description: 'Cross-tenant access denied' }
-        }
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '201': { description: 'Environment created' } }
       }
     },
-    '/organizations/{orgId}/members': {
+    '/organizations/{orgId}/projects/{projectId}/environments/{environmentId}/sdk-keys': {
       get: {
-        tags: ['Organizations'],
-        summary: 'List organization members (member required)',
+        tags: ['Projects'],
+        summary: 'List scoped SDK keys (prefixes only)',
         security: [{ BearerAuth: [] }],
-        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
-        responses: {
-          '200': { description: 'Member list' },
-          '403': { description: 'Forbidden' }
-        }
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'SDK keys list' } }
       },
       post: {
-        tags: ['Organizations'],
-        summary: 'Add or provision a member in the organization (ADMIN only)',
+        tags: ['Projects'],
+        summary: 'Create a SERVER or CLIENT SDK key (plaintext shown once)',
         security: [{ BearerAuth: [] }],
-        parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['email', 'role'],
-                properties: {
-                  email: { type: 'string', format: 'email' },
-                  role: { type: 'string', enum: ['ADMIN', 'DEVELOPER', 'VIEWER'] },
-                  fullName: { type: 'string' },
-                  temporaryPassword: { type: 'string', minLength: 8 }
-                }
-              }
-            }
-          }
-        },
-        responses: {
-          '201': { description: 'Member added' },
-          '403': { description: 'ADMIN role required or cross-tenant access denied' }
-        }
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '201': { description: 'SDK key created' } }
       }
     },
-    '/organizations/{orgId}/members/{userId}': {
-      patch: {
-        tags: ['Organizations'],
-        summary: 'Update member role (ADMIN only)',
+    '/organizations/{orgId}/projects/{projectId}/environments/{environmentId}/sdk-keys/{keyId}/rotate': {
+      post: {
+        tags: ['Projects'],
+        summary: 'Rotate an SDK key with optional grace period on the old key',
         security: [{ BearerAuth: [] }],
         parameters: [
           { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
-          { name: 'userId', in: 'path', required: true, schema: { type: 'integer' } }
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'keyId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '201': { description: 'New rotated SDK key created' } }
+      }
+    },
+    '/organizations/{orgId}/environments/{environmentId}/flags': {
+      get: {
+        tags: ['Flags'],
+        summary: 'List feature flags in an environment',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Feature flags list' } }
+      },
+      post: {
+        tags: ['Flags'],
+        summary: 'Create a typed feature flag in an environment',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
         requestBody: {
           required: true,
@@ -247,31 +253,115 @@ export const openApiSpec = {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['role'],
+                required: ['flagKey', 'name', 'defaultValue', 'enabledValue'],
                 properties: {
-                  role: { type: 'string', enum: ['ADMIN', 'DEVELOPER', 'VIEWER'] }
+                  flagKey: { type: 'string', example: 'new_checkout' },
+                  name: { type: 'string', example: 'Redesigned Checkout' },
+                  flagType: { type: 'string', enum: ['BOOLEAN', 'STRING', 'NUMBER', 'JSON'] },
+                  defaultValue: { example: false },
+                  enabledValue: { example: true },
+                  isEnabled: { type: 'boolean', example: true },
+                  rolloutPercentage: { type: 'number', example: 25 }
                 }
               }
             }
           }
         },
-        responses: {
-          '200': { description: 'Role updated' },
-          '409': { description: 'Cannot demote last ADMIN' }
-        }
-      },
-      delete: {
-        tags: ['Organizations'],
-        summary: 'Remove member from organization (ADMIN only)',
+        responses: { '201': { description: 'Flag created' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}': {
+      get: {
+        tags: ['Flags'],
+        summary: 'Get feature flag details',
         security: [{ BearerAuth: [] }],
         parameters: [
           { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
-          { name: 'userId', in: 'path', required: true, schema: { type: 'integer' } }
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
-        responses: {
-          '204': { description: 'Member removed' },
-          '409': { description: 'Cannot remove last ADMIN' }
-        }
+        responses: { '200': { description: 'Feature flag details' } }
+      },
+      patch: {
+        tags: ['Flags'],
+        summary: 'Update flag configuration and increment config version',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Flag updated' } }
+      },
+      delete: {
+        tags: ['Flags'],
+        summary: 'Archive (soft-delete) a feature flag',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Flag archived' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}/toggle': {
+      post: {
+        tags: ['Flags'],
+        summary: 'Kill switch toggle (requires changeReason when disabling in production)',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Flag toggled' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}/rollouts': {
+      get: {
+        tags: ['Flags'],
+        summary: 'Get rollout and configuration change history for a flag',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Rollout history' } }
+      }
+    },
+    '/organizations/{orgId}/projects/{projectId}/promote/preview': {
+      post: {
+        tags: ['Flags'],
+        summary: 'Preview flag configuration diff between two environments',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Diff summary' } }
+      }
+    },
+    '/organizations/{orgId}/projects/{projectId}/promote/apply': {
+      post: {
+        tags: ['Flags'],
+        summary: 'Promote flag configurations from source to target environment',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Promotion applied' } }
+      }
+    },
+    '/organizations/{orgId}/audit-logs': {
+      get: {
+        tags: ['Audit'],
+        summary: 'List paginated audit logs for the organization',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'query', schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'query', schema: { type: 'integer' } },
+          { name: 'action', in: 'query', schema: { type: 'string' } }
+        ],
+        responses: { '200': { description: 'Audit logs and pagination' } }
       }
     }
   },
@@ -292,17 +382,7 @@ export const openApiSpec = {
             properties: {
               code: { type: 'string', example: 'VALIDATION_ERROR' },
               message: { type: 'string', example: 'Request validation failed' },
-              requestId: { type: 'string' },
-              details: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    field: { type: 'string' },
-                    message: { type: 'string' }
-                  }
-                }
-              }
+              requestId: { type: 'string' }
             }
           }
         }
