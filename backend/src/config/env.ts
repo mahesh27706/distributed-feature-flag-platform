@@ -3,18 +3,38 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
-  DB_HOST: z.string().min(1).default('localhost'),
-  DB_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
-  DB_NAME: z.string().min(1).default('feature_flag_platform'),
-  DB_USER: z.string().min(1, 'DB_USER is required'),
-  DB_PASSWORD: z.string().default(''),
-  DB_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(10)
-});
+export const DEV_DEFAULT_JWT_SECRET = 'dev-only-change-me-jwt-access-secret-key';
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+    DB_HOST: z.string().min(1).default('localhost'),
+    DB_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
+    DB_NAME: z.string().min(1).default('feature_flag_platform'),
+    DB_USER: z.string().min(1, 'DB_USER is required'),
+    DB_PASSWORD: z.string().default(''),
+    DB_CONNECTION_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
+    JWT_ACCESS_SECRET: z.string().min(16).default(DEV_DEFAULT_JWT_SECRET),
+    JWT_ACCESS_EXPIRES_IN: z.string().min(2).default('15m'),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+    BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10)
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production') {
+      if (data.JWT_ACCESS_SECRET === DEV_DEFAULT_JWT_SECRET || data.JWT_ACCESS_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_ACCESS_SECRET'],
+          message: 'JWT_ACCESS_SECRET must be at least 32 characters and non-default in production'
+        });
+      }
+    }
+  });
 
 export type AppEnv = z.infer<typeof envSchema>;
 
