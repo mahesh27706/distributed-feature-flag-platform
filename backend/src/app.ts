@@ -3,17 +3,35 @@ import express, { Express, Router } from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
-import { DatabaseHealth } from './config/database';
+import { DatabaseHealth, getPool } from './config/database';
+import { DEV_DEFAULT_JWT_SECRET, getEnv } from './config/env';
 import { logger } from './common/logger';
+import { createAuthGuards } from './common/middleware/auth';
 import { errorHandler, notFoundHandler } from './common/middleware/error-handler';
 import { requestIdMiddleware } from './common/middleware/request-id';
 import { openApiSpec } from './docs/openapi';
+import { AuthRepository, MySqlAuthRepository } from './modules/auth/auth.repository';
+import { createAuthRouter } from './modules/auth/auth.routes';
+import { AuthService } from './modules/auth/auth.service';
 import { createHealthRouter } from './modules/health/health.routes';
+import {
+  MySqlOrganizationsRepository,
+  OrganizationsRepository
+} from './modules/organizations/organizations.repository';
+import { createOrganizationsRouter } from './modules/organizations/organizations.routes';
+import { OrganizationsService } from './modules/organizations/organizations.service';
 
 export interface CreateAppOptions {
   corsOrigin?: string;
   checkDb?: () => Promise<DatabaseHealth>;
   enableRequestLogging?: boolean;
+  enableRateLimit?: boolean;
+  jwtAccessSecret?: string;
+  jwtAccessExpiresIn?: string;
+  refreshTokenTtlDays?: number;
+  bcryptRounds?: number;
+  authRepo?: AuthRepository;
+  organizationsRepo?: OrganizationsRepository;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -38,8 +56,50 @@ export function createApp(options: CreateAppOptions = {}): Express {
     );
   }
 
+  let jwtAccessSecret = options.jwtAccessSecret;
+  let jwtAccessExpiresIn = options.jwtAccessExpiresIn;
+  let refreshTokenTtlDays = options.refreshTokenTtlDays;
+  let bcryptRounds = options.bcryptRounds;
+
+  if (!jwtAccessSecret || !jwtAccessExpiresIn || !refreshTokenTtlDays || !bcryptRounds) {
+    try {
+      const env = getEnv();
+      jwtAccessSecret ??= env.JWT_ACCESS_SECRET;
+      jwtAccessExpiresIn ??= env.JWT_ACCESS_EXPIRES_IN;
+      refreshTokenTtlDays ??= env.REFRESH_TOKEN_TTL_DAYS;
+      bcryptRounds ??= env.BCRYPT_ROUNDS;
+    } catch {
+      jwtAccessSecret ??= DEV_DEFAULT_JWT_SECRET;
+      jwtAccessExpiresIn ??= '15m';
+      refreshTokenTtlDays ??= 7;
+      bcryptRounds ??= 10;
+    }
+  }
+
+  const authRepo = options.authRepo ?? new MySqlAuthRepository(getPool());
+  const organizationsRepo = options.organizationsRepo ?? new MySqlOrganizationsRepository(getPool());
+
+  const authService = new AuthService(authRepo, {
+    jwtAccessSecret,
+    jwtAccessExpiresIn,
+    refreshTokenTtlDays,
+    bcryptRounds
+  });
+
+  const organizationsService = new OrganizationsService(organizationsRepo, bcryptRounds);
+
+  const guards = createAuthGuards({
+    jwtAccessSecret,
+    findMembership: (orgId, userId) => authRepo.findMembership(orgId, userId)
+  });
+
   const v1Router = Router();
   v1Router.use(createHealthRouter({ checkDb: options.checkDb }));
+  v1Router.use(
+    '/auth',
+    createAuthRouter(authService, guards, { enableRateLimit: options.enableRateLimit })
+  );
+  v1Router.use('/organizations', createOrganizationsRouter(organizationsService, guards));
   v1Router.get('/openapi.json', (_req, res) => {
     res.status(200).json(openApiSpec);
   });

@@ -26,10 +26,10 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** running API connected to MySQL.
 
 ## Phase 3 — Authentication and tenancy
-- [ ] Registration/invitation and login
-- [ ] Password hashing and token strategy
-- [ ] RBAC and organization-scoped access
-- [ ] Auth/security tests
+- [x] Registration/provisioning and login
+- [x] Password hashing (bcrypt) and short-lived JWT + rotated refresh token strategy
+- [x] RBAC (`ADMIN` / `DEVELOPER` / `VIEWER`) and organization-scoped access guards
+- [x] Auth, RBAC, and cross-tenant isolation tests
 **Deliverable:** protected tenant-safe API.
 
 ## Phase 4 — Flag management
