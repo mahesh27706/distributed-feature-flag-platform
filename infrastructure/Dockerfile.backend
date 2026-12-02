@@ -1,0 +1,37 @@
+# Stage 1: Build TypeScript backend
+FROM node:18-alpine AS builder
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY backend/package.json ./backend/package.json
+COPY frontend/package.json ./frontend/package.json
+COPY sdk/javascript/package.json ./sdk/javascript/package.json
+
+RUN npm ci --workspace=@ff-platform/backend --include-workspace-root
+
+COPY backend ./backend
+COPY database ./database
+
+RUN npm run build --workspace=backend
+
+# Stage 2: Production runtime
+FROM node:18-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY package.json package-lock.json ./
+COPY backend/package.json ./backend/package.json
+COPY frontend/package.json ./frontend/package.json
+COPY sdk/javascript/package.json ./sdk/javascript/package.json
+
+RUN npm ci --omit=dev --workspace=@ff-platform/backend --include-workspace-root
+
+COPY --from=builder /app/backend/dist ./backend/dist
+COPY --from=builder /app/database ./database
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:3000/api/v1/health || exit 1
+
+CMD ["node", "backend/dist/index.js"]
