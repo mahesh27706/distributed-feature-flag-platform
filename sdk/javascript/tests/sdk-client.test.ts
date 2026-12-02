@@ -232,4 +232,88 @@ describe('FeatureFlagClient (remote & local modes)', () => {
     expect(client.getConfigVersion()).toBe(5);
     client.close();
   });
+
+  it('handles 304 Not Modified responses and SSE config_updated stream refreshes', async () => {
+    let serverVersion = 1;
+    let callCount = 0;
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+
+      if (url.includes('/api/v1/sdk/config')) {
+        callCount += 1;
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        if (headers['If-None-Match'] === `"v${serverVersion}"`) {
+          return new Response(null, { status: 304, headers: { ETag: `"v${serverVersion}"` } });
+        }
+
+        return new Response(
+          JSON.stringify({
+            environmentKey: 'production',
+            projectKey: 'shopsphere-web',
+            configVersion: serverVersion,
+            generatedAt: new Date().toISOString(),
+            flags: [
+              {
+                id: 1,
+                flagKey: 'new_checkout',
+                flagType: 'BOOLEAN',
+                defaultValue: false,
+                enabledValue: true,
+                isEnabled: serverVersion >= 2,
+                rolloutPercentage: 100,
+                rolloutSalt: 'v1',
+                targetingRules: null,
+                prerequisiteFlagId: null,
+                configVersion: serverVersion
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.endsWith('/api/v1/sdk/stream')) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const enc = new TextEncoder();
+            controller.enqueue(enc.encode('event: connected\ndata: {"configVersion":1}\n\n'));
+            setTimeout(() => {
+              serverVersion = 2;
+              controller.enqueue(enc.encode('event: config_updated\ndata: {"configVersion":2}\n\n'));
+              controller.close();
+            }, 20);
+          }
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' }
+        });
+      }
+
+      return new Response('Not found', { status: 404 });
+    });
+
+    const client = new FeatureFlagClient({
+      sdkKey: 'ff_srv_stream_123',
+      mode: 'local',
+      stream: true,
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+
+    await client.initialize();
+    expect(client.getConfigVersion()).toBe(1);
+    expect(await client.getBooleanValue('new_checkout', false)).toBe(false);
+
+    // Polling while unchanged returns false (304 Not Modified)
+    expect(await client.refreshConfig()).toBe(false);
+    expect(callCount).toBe(2);
+
+    // Wait briefly for SSE config_updated event to trigger refresh to v2
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(client.getConfigVersion()).toBe(2);
+    expect(await client.getBooleanValue('new_checkout', false)).toBe(true);
+
+    client.close();
+  });
 });

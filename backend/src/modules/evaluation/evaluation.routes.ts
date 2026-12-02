@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { UnauthorizedError } from '../../common/errors/app-error';
 import { AuthGuards } from '../../common/middleware/auth';
 import { validate } from '../../common/middleware/validate';
+import { ConfigChangeNotifier } from '../distribution/config-notifier';
 import { ResolvedSdkKeyContext } from './evaluation.repository';
 import { EvaluationService } from './evaluation.service';
 
@@ -144,7 +145,10 @@ export function createSdkEvaluationRouter(
   return router;
 }
 
-export function createSdkConfigRouter(service: EvaluationService): Router {
+export function createSdkConfigRouter(
+  service: EvaluationService,
+  notifier?: ConfigChangeNotifier
+): Router {
   const router = Router();
 
   router.get('/config', async (req: Request, res: Response, next: NextFunction) => {
@@ -154,8 +158,81 @@ export function createSdkConfigRouter(service: EvaluationService): Router {
         throw new UnauthorizedError('Missing X-SDK-Key header');
       }
       const sdkContext = await service.authenticateSdkKey(rawKey);
-      const snapshot = await service.getConfigSnapshot(sdkContext);
-      res.status(200).json(snapshot);
+      const { snapshot, cacheStatus } = await service.getEnvironmentSnapshotWithCache(
+        sdkContext.organizationId,
+        sdkContext.environmentId
+      );
+
+      const etag = `"v${snapshot.configVersion}"`;
+      const ifNoneMatch = req.header('if-none-match');
+      const sinceVersionRaw = req.query.sinceVersion;
+      const sinceVersion =
+        sinceVersionRaw !== undefined ? Number(sinceVersionRaw) : undefined;
+
+      res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
+      res.setHeader('X-Cache', cacheStatus);
+
+      if (
+        ifNoneMatch === etag ||
+        (sinceVersion !== undefined &&
+          Number.isFinite(sinceVersion) &&
+          snapshot.configVersion <= sinceVersion)
+      ) {
+        res.status(304).send();
+        return;
+      }
+
+      const { payload } = await service.getConfigSnapshot(sdkContext);
+      res.status(200).json(payload);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/stream', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rawKey =
+        extractSdkKey(req) ??
+        (typeof req.query.sdkKey === 'string' ? req.query.sdkKey.trim() : null);
+      if (!rawKey) {
+        throw new UnauthorizedError('Missing X-SDK-Key header');
+      }
+      const sdkContext = await service.authenticateSdkKey(rawKey);
+      const { snapshot } = await service.getEnvironmentSnapshotWithCache(
+        sdkContext.organizationId,
+        sdkContext.environmentId
+      );
+
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+
+      res.write(
+        `event: connected\ndata: ${JSON.stringify({
+          environmentId: sdkContext.environmentId,
+          configVersion: snapshot.configVersion,
+          timestamp: new Date().toISOString()
+        })}\n\n`
+      );
+
+      const keepalive = setInterval(() => {
+        res.write(': keepalive\n\n');
+      }, 25_000);
+      keepalive.unref?.();
+
+      const unsubscribe = notifier
+        ? notifier.subscribe(sdkContext.organizationId, sdkContext.environmentId, (event) => {
+            res.write(`event: config_updated\ndata: ${JSON.stringify(event)}\n\n`);
+          })
+        : () => {};
+
+      req.on('close', () => {
+        clearInterval(keepalive);
+        unsubscribe();
+        res.end();
+      });
     } catch (err) {
       next(err);
     }

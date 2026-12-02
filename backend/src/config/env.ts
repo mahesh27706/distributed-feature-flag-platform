@@ -5,6 +5,10 @@ import { z } from 'zod';
 
 export const DEV_DEFAULT_JWT_SECRET = 'dev-only-change-me-jwt-access-secret-key';
 
+const booleanFromEnv = z
+  .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+  .transform((val) => val === true || val === 'true' || val === '1');
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -22,7 +26,10 @@ const envSchema = z
     JWT_ACCESS_SECRET: z.string().min(16).default(DEV_DEFAULT_JWT_SECRET),
     JWT_ACCESS_EXPIRES_IN: z.string().min(2).default('15m'),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
-    BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10)
+    BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10),
+    REDIS_ENABLED: booleanFromEnv.default(false),
+    REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+    CONFIG_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(60)
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

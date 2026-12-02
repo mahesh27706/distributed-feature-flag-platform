@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { NotFoundError, UnauthorizedError } from '../../common/errors/app-error';
 import { logger } from '../../common/logger';
+import { NoopConfigCache } from '../distribution/config-cache';
+import { ConfigCache, EnvironmentConfigSnapshot } from '../distribution/distribution.types';
 import { FeatureFlagRecord } from '../flags/flags.types';
 import { EvaluationContext, EvaluationResult, evaluateFlag } from './engine';
 import {
@@ -9,8 +11,24 @@ import {
   ResolvedSdkKeyContext
 } from './evaluation.repository';
 
+export type CacheStatus = 'HIT' | 'MISS' | 'BYPASS';
+
+export interface EvaluationServiceOptions {
+  cache?: ConfigCache;
+  cacheTtlSeconds?: number;
+}
+
 export class EvaluationService {
-  constructor(private readonly repo: EvaluationRepository) {}
+  private readonly cache: ConfigCache;
+  private readonly cacheTtlSeconds: number;
+
+  constructor(
+    private readonly repo: EvaluationRepository,
+    options: EvaluationServiceOptions = {}
+  ) {
+    this.cache = options.cache ?? new NoopConfigCache();
+    this.cacheTtlSeconds = options.cacheTtlSeconds ?? 60;
+  }
 
   async authenticateSdkKey(rawKey: string): Promise<ResolvedSdkKeyContext> {
     const keyHash = crypto.createHash('sha256').update(rawKey.trim()).digest('hex');
@@ -24,40 +42,87 @@ export class EvaluationService {
     return resolved;
   }
 
-  async getConfigSnapshot(sdkContext: ResolvedSdkKeyContext) {
-    const meta = await this.repo.getEnvironmentMetadata(
-      sdkContext.organizationId,
-      sdkContext.environmentId
-    );
+  async getEnvironmentSnapshotWithCache(
+    organizationId: number,
+    environmentId: number
+  ): Promise<{ snapshot: EnvironmentConfigSnapshot; cacheStatus: CacheStatus }> {
+    if (this.cache.enabled) {
+      try {
+        const cached = await this.cache.getSnapshot(organizationId, environmentId);
+        if (cached) {
+          return { snapshot: cached, cacheStatus: 'HIT' };
+        }
+      } catch (err) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : err, organizationId, environmentId },
+          'Cache read error; falling back to MySQL'
+        );
+      }
+    }
+
+    const meta = await this.repo.getEnvironmentMetadata(organizationId, environmentId);
     if (!meta) {
       throw new NotFoundError('Environment not found for SDK key');
     }
 
-    const flags = await this.repo.listEnvironmentFlags(
+    const flags = await this.repo.listEnvironmentFlags(organizationId, environmentId);
+    const snapshot: EnvironmentConfigSnapshot = {
+      environmentKey: meta.environmentKey,
+      projectKey: meta.projectKey,
+      configVersion: meta.configVersion,
+      generatedAt: new Date().toISOString(),
+      flags
+    };
+
+    if (this.cache.enabled) {
+      try {
+        await this.cache.setSnapshot(
+          organizationId,
+          environmentId,
+          snapshot,
+          this.cacheTtlSeconds
+        );
+      } catch (err) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : err, organizationId, environmentId },
+          'Cache write error; continuing with MySQL response'
+        );
+      }
+      return { snapshot, cacheStatus: 'MISS' };
+    }
+
+    return { snapshot, cacheStatus: 'BYPASS' };
+  }
+
+  async getConfigSnapshot(sdkContext: ResolvedSdkKeyContext) {
+    const { snapshot, cacheStatus } = await this.getEnvironmentSnapshotWithCache(
       sdkContext.organizationId,
       sdkContext.environmentId
     );
 
     return {
-      environmentKey: meta.environmentKey,
-      projectKey: meta.projectKey,
-      configVersion: meta.configVersion,
-      generatedAt: new Date().toISOString(),
-      flags: flags
-        .filter((f) => f.archivedAt === null)
-        .map((f) => ({
-          id: f.id,
-          flagKey: f.flagKey,
-          flagType: f.flagType,
-          defaultValue: f.defaultValue,
-          enabledValue: f.enabledValue,
-          isEnabled: f.isEnabled,
-          rolloutPercentage: f.rolloutPercentage,
-          rolloutSalt: f.rolloutSalt,
-          targetingRules: f.targetingRules,
-          prerequisiteFlagId: f.prerequisiteFlagId,
-          configVersion: f.configVersion
-        }))
+      cacheStatus,
+      payload: {
+        environmentKey: snapshot.environmentKey,
+        projectKey: snapshot.projectKey,
+        configVersion: snapshot.configVersion,
+        generatedAt: snapshot.generatedAt,
+        flags: snapshot.flags
+          .filter((f) => f.archivedAt === null)
+          .map((f) => ({
+            id: f.id,
+            flagKey: f.flagKey,
+            flagType: f.flagType,
+            defaultValue: f.defaultValue,
+            enabledValue: f.enabledValue,
+            isEnabled: f.isEnabled,
+            rolloutPercentage: f.rolloutPercentage,
+            rolloutSalt: f.rolloutSalt,
+            targetingRules: f.targetingRules,
+            prerequisiteFlagId: f.prerequisiteFlagId,
+            configVersion: f.configVersion
+          }))
+      }
     };
   }
 
@@ -68,11 +133,11 @@ export class EvaluationService {
     context: EvaluationContext;
   }): Promise<EvaluationResult> {
     const start = performance.now();
-    const flags = await this.repo.listEnvironmentFlags(
+    const { snapshot } = await this.getEnvironmentSnapshotWithCache(
       input.sdkContext.organizationId,
       input.sdkContext.environmentId
     );
-    const { flagsByKey, flagsById } = this.indexFlags(flags);
+    const { flagsByKey, flagsById } = this.indexFlags(snapshot.flags);
 
     const { mergedContext, resolvedGroupKeys, applicationUserId } =
       await this.hydrateUserContext(
@@ -121,11 +186,11 @@ export class EvaluationService {
     context: EvaluationContext;
   }): Promise<EvaluationResult[]> {
     const start = performance.now();
-    const envFlags = await this.repo.listEnvironmentFlags(
+    const { snapshot } = await this.getEnvironmentSnapshotWithCache(
       input.sdkContext.organizationId,
       input.sdkContext.environmentId
     );
-    const { flagsByKey, flagsById } = this.indexFlags(envFlags);
+    const { flagsByKey, flagsById } = this.indexFlags(snapshot.flags);
 
     const { mergedContext, resolvedGroupKeys, applicationUserId } =
       await this.hydrateUserContext(

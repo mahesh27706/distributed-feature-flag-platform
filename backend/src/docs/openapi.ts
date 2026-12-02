@@ -605,10 +605,30 @@ export const openApiSpec = {
     '/sdk/config': {
       get: {
         tags: ['Evaluation'],
-        summary: 'Fetch versioned environment flag snapshot for local SDK evaluation',
+        summary: 'Fetch versioned environment flag snapshot (supports ETag & sinceVersion 304)',
+        security: [{ SdkKeyAuth: [] }],
+        parameters: [
+          {
+            name: 'sinceVersion',
+            in: 'query',
+            schema: { type: 'integer' },
+            description: 'Return 304 Not Modified when configVersion <= sinceVersion'
+          }
+        ],
+        responses: {
+          '200': { description: 'Environment flag snapshot with configVersion and X-Cache header' },
+          '304': { description: 'Configuration unchanged since ETag / sinceVersion' },
+          '401': { description: 'Invalid or expired SDK key' }
+        }
+      }
+    },
+    '/sdk/stream': {
+      get: {
+        tags: ['Evaluation'],
+        summary: 'Server-Sent Events (SSE) stream of environment config updates',
         security: [{ SdkKeyAuth: [] }],
         responses: {
-          '200': { description: 'Environment flag snapshot with configVersion' },
+          '200': { description: 'text/event-stream emitting connected and config_updated events' },
           '401': { description: 'Invalid or expired SDK key' }
         }
       }
