@@ -23,6 +23,7 @@
     "helmet": "^7.1.0",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.3",
+    "kafkajs": "^2.2.4",
     "mysql2": "^3.11.0",
     "pino": "^9.3.2",
     "pino-http": "^10.2.0",

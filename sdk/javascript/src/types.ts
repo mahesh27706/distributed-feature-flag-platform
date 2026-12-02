@@ -83,6 +83,7 @@ export interface FeatureFlagClientOptions {
   timeoutMs?: number;
   refreshIntervalMs?: number;
   stream?: boolean;
+  autoTrackEvaluations?: boolean;
   defaultContext?: EvaluationContext;
   logger?: SdkLogger;
   fetchImpl?: typeof fetch;

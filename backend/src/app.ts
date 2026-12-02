@@ -10,6 +10,11 @@ import { createAuthGuards } from './common/middleware/auth';
 import { errorHandler, notFoundHandler } from './common/middleware/error-handler';
 import { requestIdMiddleware } from './common/middleware/request-id';
 import { openApiSpec } from './docs/openapi';
+import {
+  AnalyticsRepository,
+  MySqlAnalyticsRepository
+} from './modules/analytics/analytics.repository';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes';
 import { AuditRepository, MySqlAuditRepository } from './modules/audit/audit.repository';
 import { createAuditRouter } from './modules/audit/audit.routes';
 import { AuthRepository, MySqlAuthRepository } from './modules/auth/auth.repository';
@@ -47,6 +52,26 @@ import {
 } from './modules/projects/projects.repository';
 import { createProjectsRouter } from './modules/projects/projects.routes';
 import { ProjectsService } from './modules/projects/projects.service';
+import {
+  DirectTelemetryTransport,
+  KafkaTelemetryTransport,
+  TelemetryTransport
+} from './modules/telemetry/telemetry-pipeline';
+import {
+  MySqlTelemetryRepository,
+  TelemetryRepository
+} from './modules/telemetry/telemetry.repository';
+import {
+  createTelemetryRetentionRouter,
+  createTelemetryRouter
+} from './modules/telemetry/telemetry.routes';
+import { TelemetryService } from './modules/telemetry/telemetry.service';
+import {
+  MySqlWebhooksRepository,
+  WebhooksRepository
+} from './modules/webhooks/webhooks.repository';
+import { createWebhooksRouter } from './modules/webhooks/webhooks.routes';
+import { WebhooksService } from './modules/webhooks/webhooks.service';
 
 export interface CreateAppOptions {
   corsOrigin?: string;
@@ -60,6 +85,8 @@ export interface CreateAppOptions {
   configCache?: ConfigCache;
   configCacheTtlSeconds?: number;
   configNotifier?: ConfigChangeNotifier;
+  telemetryTransport?: TelemetryTransport;
+  webhookFetchImpl?: typeof fetch;
   authRepo?: AuthRepository;
   organizationsRepo?: OrganizationsRepository;
   projectsRepo?: ProjectsRepository;
@@ -67,6 +94,9 @@ export interface CreateAppOptions {
   auditRepo?: AuditRepository;
   groupsRepo?: GroupsRepository;
   evaluationRepo?: EvaluationRepository;
+  telemetryRepo?: TelemetryRepository;
+  analyticsRepo?: AnalyticsRepository;
+  webhooksRepo?: WebhooksRepository;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -98,6 +128,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
   let redisEnabled = false;
   let redisUrl = 'redis://localhost:6379';
   let cacheTtlSeconds = options.configCacheTtlSeconds ?? 60;
+  let kafkaEnabled = false;
+  let kafkaBrokers = ['localhost:9092'];
+  let kafkaTopic = 'ff.telemetry.events';
+  let kafkaGroupId = 'ff-telemetry-consumer';
+  let telemetryQueueMaxSize = 5000;
 
   try {
     const env = getEnv();
@@ -108,6 +143,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
     redisEnabled = env.REDIS_ENABLED;
     redisUrl = env.REDIS_URL;
     cacheTtlSeconds = options.configCacheTtlSeconds ?? env.CONFIG_CACHE_TTL_SECONDS;
+    kafkaEnabled = env.KAFKA_ENABLED;
+    kafkaBrokers = env.KAFKA_BROKERS.split(',').map((b) => b.trim());
+    kafkaTopic = env.KAFKA_TOPIC;
+    kafkaGroupId = env.KAFKA_GROUP_ID;
+    telemetryQueueMaxSize = env.TELEMETRY_QUEUE_MAX_SIZE;
   } catch {
     jwtAccessSecret ??= DEV_DEFAULT_JWT_SECRET;
     jwtAccessExpiresIn ??= '15m';
@@ -127,6 +167,25 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const auditRepo = options.auditRepo ?? new MySqlAuditRepository(getPool());
   const groupsRepo = options.groupsRepo ?? new MySqlGroupsRepository(getPool());
   const evaluationRepo = options.evaluationRepo ?? new MySqlEvaluationRepository(getPool());
+  const telemetryRepo = options.telemetryRepo ?? new MySqlTelemetryRepository(getPool());
+  const analyticsRepo = options.analyticsRepo ?? new MySqlAnalyticsRepository(getPool());
+  const webhooksRepo = options.webhooksRepo ?? new MySqlWebhooksRepository(getPool());
+
+  const directTransport = new DirectTelemetryTransport(telemetryRepo, telemetryQueueMaxSize);
+  let telemetryTransport: TelemetryTransport;
+  if (options.telemetryTransport) {
+    telemetryTransport = options.telemetryTransport;
+  } else if (kafkaEnabled) {
+    const kafkaTransport = new KafkaTelemetryTransport(telemetryRepo, directTransport, {
+      brokers: kafkaBrokers,
+      topic: kafkaTopic,
+      groupId: kafkaGroupId
+    });
+    void kafkaTransport.startConsumer();
+    telemetryTransport = kafkaTransport;
+  } else {
+    telemetryTransport = directTransport;
+  }
 
   const authService = new AuthService(authRepo, {
     jwtAccessSecret,
@@ -136,16 +195,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
   const organizationsService = new OrganizationsService(organizationsRepo, bcryptRounds);
   const projectsService = new ProjectsService(projectsRepo);
+  const webhooksService = new WebhooksService(webhooksRepo, options.webhookFetchImpl);
   const flagsService = new FlagsService(
     flagsRepo,
     async (organizationId, environmentId, configVersion) => {
-      await configCache.invalidateSnapshot(organizationId, environmentId);
-      await configNotifier.publish({
+      const event = {
         organizationId,
         environmentId,
         configVersion: configVersion ?? 0,
         timestamp: new Date().toISOString()
-      });
+      };
+      await configCache.invalidateSnapshot(organizationId, environmentId);
+      await configNotifier.publish(event);
+      void webhooksService.dispatchEnvironmentChange(event);
     }
   );
   const groupsService = new GroupsService(groupsRepo);
@@ -153,6 +215,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     cache: configCache,
     cacheTtlSeconds
   });
+  const telemetryService = new TelemetryService(telemetryRepo, telemetryTransport);
 
   const guards = createAuthGuards({
     jwtAccessSecret,
@@ -175,14 +238,26 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createSdkEvaluationRouter(evaluationService, { enableRateLimit: options.enableRateLimit })
   );
   v1Router.use('/sdk', createSdkConfigRouter(evaluationService, configNotifier));
+  v1Router.use(
+    '/telemetry',
+    createTelemetryRouter(telemetryService, evaluationService, {
+      enableRateLimit: options.enableRateLimit
+    })
+  );
   v1Router.use('/organizations', createOrganizationsRouter(organizationsService, guards));
   v1Router.use('/organizations/:orgId/projects', createProjectsRouter(projectsService, guards));
   v1Router.use(
     '/organizations/:orgId/projects/:projectId/groups',
     createGroupsRouter(groupsService, guards)
   );
+  v1Router.use(
+    '/organizations/:orgId/projects/:projectId/environments/:environmentId/webhooks',
+    createWebhooksRouter(webhooksService, guards)
+  );
   v1Router.use('/organizations/:orgId', createFlagsRouter(flagsService, guards));
   v1Router.use('/organizations/:orgId', createDebugEvaluationRouter(evaluationService, guards));
+  v1Router.use('/organizations/:orgId', createAnalyticsRouter(analyticsRepo, guards));
+  v1Router.use('/organizations/:orgId/telemetry', createTelemetryRetentionRouter(telemetryService, guards));
   v1Router.use('/organizations/:orgId/audit-logs', createAuditRouter(auditRepo, guards));
 
   v1Router.get('/openapi.json', (_req, res) => {
@@ -196,7 +271,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(errorHandler);
 
   app.locals.cleanupDistribution = async () => {
-    await Promise.all([configCache.close(), configNotifier.close()]);
+    await Promise.all([configCache.close(), configNotifier.close(), telemetryTransport.close()]);
   };
 
   return app;

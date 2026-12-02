@@ -44,6 +44,9 @@ if (useNewCheckout) {
 - `getJsonValue<T>(flagKey, fallbackValue, context?)`
 - `getEvaluationDetails(flagKey, fallbackValue, context?)` -> returns `{ flagKey, value, reason, configVersion }`
 - `evaluateBatch(flags, context?)`
+- `trackExposure(flagKey, value, context?, sessionId?)` — sends separated exposure events
+- `trackConversion(eventName, context?, properties?, flagKey?, sessionId?)` — sends conversion events
+- `flushTelemetry()` — flushes buffered telemetry events to `/api/v1/telemetry/events`
 
 ## Resilience & Security
 

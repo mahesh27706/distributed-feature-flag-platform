@@ -9,14 +9,19 @@ Start Redis 7 locally for configuration snapshot caching & SSE pub/sub:
 docker compose -f infrastructure/docker-compose.dev.yml up -d redis
 ```
 
+Start Redis + Kafka-compatible broker (for Phase 8 asynchronous telemetry streaming):
+```powershell
+docker compose -f infrastructure/docker-compose.dev.yml --profile kafka up -d
+```
+
 Check running containers:
 ```powershell
 docker ps
 ```
 
-Stop Redis (to test MySQL-only fallback resilience, or clean up):
+Stop services:
 ```powershell
-docker compose -f infrastructure/docker-compose.dev.yml stop redis
+docker compose -f infrastructure/docker-compose.dev.yml --profile kafka stop
 ```
 
 Full production Dockerfiles and CI/CD pipelines are added in Phase 11.
