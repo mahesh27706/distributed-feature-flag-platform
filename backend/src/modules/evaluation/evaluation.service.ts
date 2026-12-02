@@ -24,6 +24,43 @@ export class EvaluationService {
     return resolved;
   }
 
+  async getConfigSnapshot(sdkContext: ResolvedSdkKeyContext) {
+    const meta = await this.repo.getEnvironmentMetadata(
+      sdkContext.organizationId,
+      sdkContext.environmentId
+    );
+    if (!meta) {
+      throw new NotFoundError('Environment not found for SDK key');
+    }
+
+    const flags = await this.repo.listEnvironmentFlags(
+      sdkContext.organizationId,
+      sdkContext.environmentId
+    );
+
+    return {
+      environmentKey: meta.environmentKey,
+      projectKey: meta.projectKey,
+      configVersion: meta.configVersion,
+      generatedAt: new Date().toISOString(),
+      flags: flags
+        .filter((f) => f.archivedAt === null)
+        .map((f) => ({
+          id: f.id,
+          flagKey: f.flagKey,
+          flagType: f.flagType,
+          defaultValue: f.defaultValue,
+          enabledValue: f.enabledValue,
+          isEnabled: f.isEnabled,
+          rolloutPercentage: f.rolloutPercentage,
+          rolloutSalt: f.rolloutSalt,
+          targetingRules: f.targetingRules,
+          prerequisiteFlagId: f.prerequisiteFlagId,
+          configVersion: f.configVersion
+        }))
+    };
+  }
+
   async evaluateForSdk(input: {
     sdkContext: ResolvedSdkKeyContext;
     flagKey: string;

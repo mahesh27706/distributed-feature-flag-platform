@@ -602,6 +602,17 @@ export const openApiSpec = {
         responses: { '200': { description: 'Promotion applied' } }
       }
     },
+    '/sdk/config': {
+      get: {
+        tags: ['Evaluation'],
+        summary: 'Fetch versioned environment flag snapshot for local SDK evaluation',
+        security: [{ SdkKeyAuth: [] }],
+        responses: {
+          '200': { description: 'Environment flag snapshot with configVersion' },
+          '401': { description: 'Invalid or expired SDK key' }
+        }
+      }
+    },
     '/evaluate': {
       post: {
         tags: ['Evaluation'],

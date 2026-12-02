@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "description": "Multi-tenant feature flag management, evaluation, and telemetry platform",
   "workspaces": [
-    "backend"
+    "backend",
+    "sdk/javascript"
   ],
   "scripts": {
     "dev:backend": "npm run dev --workspace=backend",

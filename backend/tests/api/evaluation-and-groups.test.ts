@@ -461,6 +461,17 @@ class InMemoryPhase5Store
     };
   }
   async touchSdkKeyLastUsed() {}
+  async getEnvironmentMetadata(orgId: number, envId: number) {
+    const env = this.environments.find((e) => e.organizationId === orgId && e.id === envId);
+    if (!env) return null;
+    const proj = this.projects.find((p) => p.id === env.projectId);
+    if (!proj) return null;
+    return {
+      environmentKey: env.envKey,
+      projectKey: proj.projectKey,
+      configVersion: env.configVersion
+    };
+  }
   async listEnvironmentFlags(orgId: number, envId: number) {
     return this.flags.filter((f) => f.organizationId === orgId && f.environmentId === envId);
   }
@@ -624,6 +635,14 @@ describe('Phase 5 — User Groups, SDK Evaluation & Debug Playground API', () =>
       .set('X-SDK-Key', 'ff_srv_invalid')
       .send({ flagKey: 'one_click_checkout', context: { userId: 'customer_1001' } });
     expect(badSdk.status).toBe(401);
+
+    // Fetch versioned config snapshot for local SDK evaluation
+    const snapshotRes = await request(app)
+      .get('/api/v1/sdk/config')
+      .set('X-SDK-Key', sdkKey);
+    expect(snapshotRes.status).toBe(200);
+    expect(snapshotRes.body.environmentKey).toBe('production');
+    expect(snapshotRes.body.flags).toHaveLength(2);
 
     // Evaluate with valid SDK key — stored attributes & group membership hydrate automatically!
     const evalRes = await request(app)
