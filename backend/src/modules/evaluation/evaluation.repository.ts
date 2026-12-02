@@ -33,9 +33,19 @@ export interface FlagEvaluationHistoryRecord {
   evaluatedAt: string;
 }
 
+export interface SdkEnvironmentMetadata {
+  environmentKey: string;
+  projectKey: string;
+  configVersion: number;
+}
+
 export interface EvaluationRepository {
   findActiveSdkKeyByHash(keyHash: string): Promise<ResolvedSdkKeyContext | null>;
   touchSdkKeyLastUsed(sdkKeyId: number): Promise<void>;
+  getEnvironmentMetadata(
+    organizationId: number,
+    environmentId: number
+  ): Promise<SdkEnvironmentMetadata | null>;
   listEnvironmentFlags(organizationId: number, environmentId: number): Promise<FeatureFlagRecord[]>;
   findFlagById(organizationId: number, flagId: number): Promise<FeatureFlagRecord | null>;
   resolveStoredUserContext(
@@ -127,6 +137,26 @@ export class MySqlEvaluationRepository implements EvaluationRepository {
 
   async touchSdkKeyLastUsed(sdkKeyId: number): Promise<void> {
     await this.pool.query(`UPDATE sdk_keys SET last_used_at = NOW() WHERE id = ?`, [sdkKeyId]);
+  }
+
+  async getEnvironmentMetadata(
+    organizationId: number,
+    environmentId: number
+  ): Promise<SdkEnvironmentMetadata | null> {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT e.env_key, e.config_version, p.project_key
+       FROM environments e
+       JOIN projects p ON p.id = e.project_id
+       WHERE e.organization_id = ? AND e.id = ?
+       LIMIT 1`,
+      [organizationId, environmentId]
+    );
+    if (rows.length === 0) return null;
+    return {
+      environmentKey: String(rows[0].env_key),
+      projectKey: String(rows[0].project_key),
+      configVersion: Number(rows[0].config_version)
+    };
   }
 
   async listEnvironmentFlags(

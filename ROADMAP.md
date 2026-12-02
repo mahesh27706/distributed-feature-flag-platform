@@ -50,10 +50,10 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** repeatable evaluation decisions.
 
 ## Phase 6 — JavaScript/TypeScript SDK
-- [ ] Initialization and context
-- [ ] Typed evaluation API
-- [ ] Config fetching and local evaluation
-- [ ] Fallback behavior and examples
+- [x] Initialization and context
+- [x] Typed evaluation API
+- [x] Config fetching and local evaluation
+- [x] Fallback behavior and examples
 **Deliverable:** app integrates flags through SDK.
 
 ## Phase 7 — Distribution and caching

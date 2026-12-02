@@ -21,6 +21,7 @@ import {
 } from './modules/evaluation/evaluation.repository';
 import {
   createDebugEvaluationRouter,
+  createSdkConfigRouter,
   createSdkEvaluationRouter
 } from './modules/evaluation/evaluation.routes';
 import { EvaluationService } from './modules/evaluation/evaluation.service';
@@ -139,6 +140,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/evaluate',
     createSdkEvaluationRouter(evaluationService, { enableRateLimit: options.enableRateLimit })
   );
+  v1Router.use('/sdk', createSdkConfigRouter(evaluationService));
   v1Router.use('/organizations', createOrganizationsRouter(organizationsService, guards));
   v1Router.use('/organizations/:orgId/projects', createProjectsRouter(projectsService, guards));
   v1Router.use(

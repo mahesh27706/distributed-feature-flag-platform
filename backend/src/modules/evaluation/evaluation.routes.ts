@@ -144,6 +144,26 @@ export function createSdkEvaluationRouter(
   return router;
 }
 
+export function createSdkConfigRouter(service: EvaluationService): Router {
+  const router = Router();
+
+  router.get('/config', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rawKey = extractSdkKey(req);
+      if (!rawKey) {
+        throw new UnauthorizedError('Missing X-SDK-Key header');
+      }
+      const sdkContext = await service.authenticateSdkKey(rawKey);
+      const snapshot = await service.getConfigSnapshot(sdkContext);
+      res.status(200).json(snapshot);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}
+
 export function createDebugEvaluationRouter(
   service: EvaluationService,
   guards: AuthGuards

@@ -1,0 +1,25 @@
+{
+  "name": "@ff-platform/sdk-js",
+  "version": "0.1.0",
+  "description": "JavaScript/TypeScript SDK for the Distributed Feature Flag Platform",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "example:shopsphere": "tsx examples/shopsphere-checkout.ts"
+  },
+  "keywords": [
+    "feature-flags",
+    "feature-toggles",
+    "rollout",
+    "sdk"
+  ],
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "vitest": "^2.0.5"
+  }
+}
