@@ -20,6 +20,9 @@ export const openApiSpec = {
     { name: 'Groups', description: 'Reusable user cohorts for group targeting' },
     { name: 'Flags', description: 'Feature flags, kill switch, rollout history, and env promotion' },
     { name: 'Evaluation', description: 'SDK evaluation and dashboard debug playground' },
+    { name: 'Telemetry', description: 'Separated evaluation, exposure, and conversion event ingestion' },
+    { name: 'Analytics', description: 'Organization, project, and flag intelligence insights' },
+    { name: 'Webhooks', description: 'Environment change webhook notifications' },
     { name: 'Audit', description: 'Organization-wide configuration change history' }
   ],
   paths: {
@@ -767,6 +770,170 @@ export const openApiSpec = {
           { name: 'action', in: 'query', schema: { type: 'string' } }
         ],
         responses: { '200': { description: 'Audit logs and pagination' } }
+      }
+    },
+    '/telemetry/events': {
+      post: {
+        tags: ['Telemetry'],
+        summary: 'Ingest a batch of EVALUATION, EXPOSURE, and CONVERSION events',
+        security: [{ SdkKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['events'],
+                properties: {
+                  events: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      required: ['eventType', 'userId'],
+                      properties: {
+                        eventId: { type: 'string' },
+                        eventType: { type: 'string', enum: ['EVALUATION', 'EXPOSURE', 'CONVERSION'] },
+                        flagKey: { type: 'string', example: 'new_checkout' },
+                        userId: { type: 'string', example: 'customer_1001' },
+                        eventName: { type: 'string', example: 'checkout_completed' },
+                        value: { example: true }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: { '202': { description: 'Events accepted' } }
+      }
+    },
+    '/telemetry/exposures': {
+      post: {
+        tags: ['Telemetry'],
+        summary: 'Record a single feature exposure event',
+        security: [{ SdkKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['flagKey', 'userId'],
+                properties: {
+                  flagKey: { type: 'string', example: 'new_checkout' },
+                  userId: { type: 'string', example: 'customer_1001' },
+                  value: { example: true },
+                  sessionId: { type: 'string', example: 'sess_01' }
+                }
+              }
+            }
+          }
+        },
+        responses: { '202': { description: 'Exposure accepted' } }
+      }
+    },
+    '/telemetry/conversions': {
+      post: {
+        tags: ['Telemetry'],
+        summary: 'Record a downstream conversion event',
+        security: [{ SdkKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['eventName', 'userId'],
+                properties: {
+                  eventName: { type: 'string', example: 'checkout_completed' },
+                  flagKey: { type: 'string', example: 'new_checkout' },
+                  userId: { type: 'string', example: 'customer_1001' },
+                  properties: { type: 'object', example: { orderTotal: 1499, currency: 'INR' } }
+                }
+              }
+            }
+          }
+        },
+        responses: { '202': { description: 'Conversion accepted' } }
+      }
+    },
+    '/organizations/{orgId}/insights': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Organization-wide workforce, portfolio, release velocity, and traffic intelligence',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'days', in: 'query', schema: { type: 'integer', default: 30 } }
+        ],
+        responses: { '200': { description: 'Organization intelligence summary' } }
+      }
+    },
+    '/organizations/{orgId}/projects/{projectId}/insights': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Project app health, SDK adoption, stale flags, and flag funnel matrix',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'days', in: 'query', schema: { type: 'integer', default: 30 } },
+          { name: 'environmentId', in: 'query', schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Project insights summary' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}/analytics': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Per-flag funnel counts, decision reason breakdown, and daily trend',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'days', in: 'query', schema: { type: 'integer', default: 30 } }
+        ],
+        responses: { '200': { description: 'Flag analytics summary' } }
+      }
+    },
+    '/organizations/{orgId}/projects/{projectId}/environments/{environmentId}/webhooks': {
+      get: {
+        tags: ['Webhooks'],
+        summary: 'List webhooks configured for an environment',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Webhooks list' } }
+      },
+      post: {
+        tags: ['Webhooks'],
+        summary: 'Create a signed outbound webhook for environment flag changes',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'targetUrl'],
+                properties: {
+                  name: { type: 'string', example: 'Prod Slack Alert' },
+                  targetUrl: { type: 'string', example: 'https://hooks.example.com/services/abc' }
+                }
+              }
+            }
+          }
+        },
+        responses: { '201': { description: 'Webhook created with signingSecret shown once' } }
       }
     }
   },

@@ -29,7 +29,12 @@ const envSchema = z
     BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10),
     REDIS_ENABLED: booleanFromEnv.default(false),
     REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
-    CONFIG_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(60)
+    CONFIG_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(60),
+    KAFKA_ENABLED: booleanFromEnv.default(false),
+    KAFKA_BROKERS: z.string().min(1).default('localhost:9092'),
+    KAFKA_TOPIC: z.string().min(1).default('ff.telemetry.events'),
+    KAFKA_GROUP_ID: z.string().min(1).default('ff-telemetry-consumer'),
+    TELEMETRY_QUEUE_MAX_SIZE: z.coerce.number().int().min(100).max(100000).default(5000)
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

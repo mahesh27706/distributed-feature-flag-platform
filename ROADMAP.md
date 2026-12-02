@@ -65,13 +65,13 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** efficient config propagation.
 
 ## Phase 8 — Telemetry & Org/Project Intelligence
-- [ ] Evaluation event contract
-- [ ] Separate evaluation, exposure, conversion
-- [ ] Ingestion endpoint & SDK metadata tracking
-- [ ] Org & Project Insights APIs (active users, flag adoption, stale flag detector, team velocity, app traffic)
-- [ ] Kafka producer/consumer & production change webhooks
-- [ ] Aggregation, storage, retention
-- [ ] Failure/backpressure handling
+- [x] Evaluation event contract
+- [x] Separate evaluation, exposure, conversion
+- [x] Ingestion endpoint & SDK metadata tracking
+- [x] Org & Project Insights APIs (active users, flag adoption, stale flag detector, team velocity, app traffic)
+- [x] Kafka producer/consumer & production change webhooks
+- [x] Aggregation, storage, retention
+- [x] Failure/backpressure handling
 **Deliverable:** reliable event pipeline and analytics APIs.
 
 ## Phase 9 — Frontend

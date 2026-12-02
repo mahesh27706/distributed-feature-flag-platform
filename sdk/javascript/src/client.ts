@@ -44,6 +44,7 @@ export class FeatureFlagClient {
   private readonly timeoutMs: number;
   private readonly refreshIntervalMs: number;
   private readonly streamEnabled: boolean;
+  private readonly autoTrackEvaluations: boolean;
   private readonly logger: SdkLogger;
   private readonly fetchImpl: typeof fetch;
 
@@ -53,6 +54,7 @@ export class FeatureFlagClient {
   private flagsById = new Map<number, SnapshotFlag>();
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private streamAbortController: AbortController | null = null;
+  private telemetryQueue: Array<Record<string, unknown>> = [];
   private closed = false;
   private initialized = false;
 
@@ -67,6 +69,7 @@ export class FeatureFlagClient {
     this.timeoutMs = options.timeoutMs ?? 2000;
     this.refreshIntervalMs = options.refreshIntervalMs ?? 0;
     this.streamEnabled = options.stream ?? false;
+    this.autoTrackEvaluations = options.autoTrackEvaluations ?? false;
     this.defaultContext = options.defaultContext ?? {};
     this.logger = options.logger ?? {};
 
@@ -262,13 +265,24 @@ export class FeatureFlagClient {
         };
       }
 
-      return evaluateLocalFlag({
+      const details = evaluateLocalFlag({
         flagKey,
         flagsByKey: this.flagsByKey,
         flagsById: this.flagsById,
         context: merged,
         fallbackValue
       }) as EvaluationDetails<T>;
+
+      if (this.autoTrackEvaluations) {
+        this.enqueueTelemetryEvent({
+          eventType: 'EVALUATION',
+          flagKey,
+          userId: merged.userId ?? 'anonymous',
+          value: details.value
+        });
+      }
+
+      return details;
     }
 
     try {
@@ -342,6 +356,87 @@ export class FeatureFlagClient {
     }
   }
 
+  /**
+   * Records an explicit EXPOSURE event when a user actually experiences a gated feature.
+   */
+  trackExposure(
+    flagKey: string,
+    value: unknown,
+    context?: EvaluationContext,
+    sessionId?: string
+  ): void {
+    const merged = mergeContexts(this.defaultContext, context);
+    this.enqueueTelemetryEvent({
+      eventType: 'EXPOSURE',
+      flagKey,
+      userId: merged.userId ?? 'anonymous',
+      value,
+      ...(sessionId ? { sessionId } : {})
+    });
+  }
+
+  /**
+   * Records a downstream CONVERSION event (e.g., checkout_completed).
+   */
+  trackConversion(
+    eventName: string,
+    context?: EvaluationContext,
+    properties?: Record<string, unknown>,
+    flagKey?: string,
+    sessionId?: string
+  ): void {
+    const merged = mergeContexts(this.defaultContext, context);
+    this.enqueueTelemetryEvent({
+      eventType: 'CONVERSION',
+      eventName,
+      userId: merged.userId ?? 'anonymous',
+      ...(flagKey ? { flagKey } : {}),
+      ...(properties ? { properties } : {}),
+      ...(sessionId ? { sessionId } : {})
+    });
+  }
+
+  /**
+   * Sends buffered telemetry events to POST /api/v1/telemetry/events safely without throwing.
+   */
+  async flushTelemetry(): Promise<boolean> {
+    if (this.telemetryQueue.length === 0) return true;
+    const batch = this.telemetryQueue.splice(0, 100);
+
+    try {
+      await this.requestJson('/api/v1/telemetry/events', {
+        method: 'POST',
+        body: JSON.stringify({ events: batch })
+      });
+      return true;
+    } catch (err) {
+      this.safeLog('warn', 'Failed to flush telemetry batch', {
+        error: err instanceof Error ? err.message : 'Unknown error',
+        droppedCount: batch.length
+      });
+      return false;
+    }
+  }
+
+  private enqueueTelemetryEvent(event: Record<string, unknown>): void {
+    const eventId =
+      typeof globalThis.crypto?.randomUUID === 'function'
+        ? globalThis.crypto.randomUUID()
+        : `ev_${Date.now()}_${Math.random().toString(16).slice(2, 12)}`;
+
+    this.telemetryQueue.push({
+      eventId,
+      sdkName: '@ff-platform/sdk-js',
+      sdkVersion: '0.1.0',
+      occurredAt: new Date().toISOString(),
+      ...event
+    });
+
+    if (this.telemetryQueue.length >= 25) {
+      void this.flushTelemetry();
+    }
+  }
+
   close(): void {
     this.closed = true;
     if (this.refreshTimer) {
@@ -352,6 +447,7 @@ export class FeatureFlagClient {
       this.streamAbortController.abort();
       this.streamAbortController = null;
     }
+    void this.flushTelemetry();
   }
 
   private async startSseStream(): Promise<void> {

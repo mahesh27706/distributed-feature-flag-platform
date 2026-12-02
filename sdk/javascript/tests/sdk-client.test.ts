@@ -316,4 +316,40 @@ describe('FeatureFlagClient (remote & local modes)', () => {
 
     client.close();
   });
+
+  it('tracks separated EXPOSURE and CONVERSION events and flushes them safely', async () => {
+    const sentBatches: Array<Array<Record<string, unknown>>> = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/telemetry/events')) {
+        const body = JSON.parse(String(init?.body)) as { events: Array<Record<string, unknown>> };
+        sentBatches.push(body.events);
+        return new Response(JSON.stringify({ accepted: body.events.length, deduplicated: 0 }), {
+          status: 202
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const client = new FeatureFlagClient({
+      sdkKey: 'ff_srv_tel_123',
+      mode: 'remote',
+      defaultContext: { userId: 'customer_1001' },
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+
+    client.trackExposure('new_checkout', true, undefined, 'sess_01');
+    client.trackConversion('checkout_completed', undefined, { orderTotal: 1499 }, 'new_checkout', 'sess_01');
+
+    const flushed = await client.flushTelemetry();
+    expect(flushed).toBe(true);
+    expect(sentBatches).toHaveLength(1);
+    expect(sentBatches[0]).toHaveLength(2);
+    expect(sentBatches[0][0].eventType).toBe('EXPOSURE');
+    expect(sentBatches[0][0].sdkName).toBe('@ff-platform/sdk-js');
+    expect(sentBatches[0][1].eventType).toBe('CONVERSION');
+    expect(sentBatches[0][1].eventName).toBe('checkout_completed');
+
+    client.close();
+  });
 });
