@@ -94,12 +94,12 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** visibility into release health.
 
 ## Phase 11 — Testing and deployment
-- [ ] Unit, integration, E2E, load tests
-- [ ] Dockerfiles and Compose
-- [ ] CI pipeline
-- [ ] Deployment and secret management
-- [ ] Security review and migration process
-- [ ] Documentation/demo
+- [x] Unit, integration/API, UI, and k6 load test scripts
+- [x] Dockerfiles (`backend`, `frontend`) and full-stack `docker-compose.yml`
+- [x] GitHub Actions CI pipeline (`.github/workflows/ci.yml`)
+- [x] Deployment and secret management guide (`docs/DEPLOYMENT.md`)
+- [x] Security review and migration process
+- [x] Documentation/demo (`README.md`, `shopsphere-checkout.ts`)
 **Deliverable:** reproducible, deployable end-to-end project.
 
 ## Definition of done

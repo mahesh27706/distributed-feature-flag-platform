@@ -1,0 +1,85 @@
+# Full-Stack Production-Like Docker Compose
+# Usage:
+#   docker compose up --build -d
+#   With Prometheus monitoring:
+#   docker compose --profile monitoring up --build -d
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: ff-mysql
+    environment:
+      MYSQL_DATABASE: feature_flag_platform
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-local_compose_mysql_pass}
+    ports:
+      - "3307:3306"
+    volumes:
+      - ff_mysql_prod_data:/var/lib/mysql
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ff-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile.backend
+    container_name: ff-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      CORS_ORIGIN: http://localhost:8080
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: feature_flag_platform
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD:-local_compose_mysql_pass}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-compose-demo-secret-key-replace-in-prod-32chars}
+      REDIS_ENABLED: "true"
+      REDIS_URL: redis://redis:6379
+      KAFKA_ENABLED: "false"
+    ports:
+      - "3000:3000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile.frontend
+    container_name: ff-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: ff-prometheus
+    profiles: ["monitoring"]
+    volumes:
+      - ./infrastructure/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - backend
+
+volumes:
+  ff_mysql_prod_data:
