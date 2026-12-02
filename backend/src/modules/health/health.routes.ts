@@ -1,8 +1,10 @@
 import { Request, Response, Router } from 'express';
 import { checkDatabaseHealth, DatabaseHealth } from '../../config/database';
+import { CacheHealth } from '../distribution/distribution.types';
 
 export interface HealthRouterDeps {
   checkDb?: () => Promise<DatabaseHealth>;
+  checkCache?: () => Promise<CacheHealth>;
 }
 
 export function createHealthRouter(deps: HealthRouterDeps = {}): Router {
@@ -19,7 +21,10 @@ export function createHealthRouter(deps: HealthRouterDeps = {}): Router {
   });
 
   router.get('/ready', async (_req: Request, res: Response) => {
-    const dbHealth = await checkDb();
+    const [dbHealth, cacheHealth] = await Promise.all([
+      checkDb(),
+      deps.checkCache ? deps.checkCache() : Promise.resolve<CacheHealth>({ status: 'disabled' })
+    ]);
     const isProduction = process.env.NODE_ENV === 'production';
 
     const dbPayload: Record<string, unknown> = {
@@ -35,10 +40,22 @@ export function createHealthRouter(deps: HealthRouterDeps = {}): Router {
       dbPayload.error = dbHealth.error;
     }
 
+    const cachePayload: Record<string, unknown> = {
+      status: cacheHealth.status
+    };
+    if (cacheHealth.latencyMs !== undefined) {
+      cachePayload.latencyMs = cacheHealth.latencyMs;
+    }
+    if (cacheHealth.error && !isProduction) {
+      cachePayload.error = cacheHealth.error;
+    }
+
+    // MySQL is authoritative; Redis degradation does not take readiness down.
     res.status(dbHealth.ok ? 200 : 503).json({
       status: dbHealth.ok ? 'ready' : 'not_ready',
       checks: {
-        database: dbPayload
+        database: dbPayload,
+        cache: cachePayload
       },
       timestamp: new Date().toISOString()
     });

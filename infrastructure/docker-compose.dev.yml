@@ -1,0 +1,39 @@
+# Local development infrastructure dependencies (Redis + optional MySQL)
+# Usage:
+#   Redis only (when using local MySQL 8):
+#     docker compose -f infrastructure/docker-compose.dev.yml up -d redis
+#   Both Redis + containerized MySQL:
+#     docker compose -f infrastructure/docker-compose.dev.yml --profile mysql up -d
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: ff-platform-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  mysql:
+    image: mysql:8.0
+    container_name: ff-platform-mysql
+    profiles: ["mysql"]
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_DATABASE: feature_flag_platform
+      MYSQL_ROOT_PASSWORD: localdevpassword
+    volumes:
+      - ff_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ff_mysql_data:

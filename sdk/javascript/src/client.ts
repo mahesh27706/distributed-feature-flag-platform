@@ -43,6 +43,7 @@ export class FeatureFlagClient {
   private readonly mode: 'remote' | 'local';
   private readonly timeoutMs: number;
   private readonly refreshIntervalMs: number;
+  private readonly streamEnabled: boolean;
   private readonly logger: SdkLogger;
   private readonly fetchImpl: typeof fetch;
 
@@ -51,6 +52,8 @@ export class FeatureFlagClient {
   private flagsByKey = new Map<string, SnapshotFlag>();
   private flagsById = new Map<number, SnapshotFlag>();
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
+  private streamAbortController: AbortController | null = null;
+  private closed = false;
   private initialized = false;
 
   constructor(options: FeatureFlagClientOptions) {
@@ -63,6 +66,7 @@ export class FeatureFlagClient {
     this.mode = options.mode ?? 'remote';
     this.timeoutMs = options.timeoutMs ?? 2000;
     this.refreshIntervalMs = options.refreshIntervalMs ?? 0;
+    this.streamEnabled = options.stream ?? false;
     this.defaultContext = options.defaultContext ?? {};
     this.logger = options.logger ?? {};
 
@@ -74,11 +78,13 @@ export class FeatureFlagClient {
   }
 
   /**
-   * Initializes the client. In 'local' mode, fetches the initial configuration snapshot
-   * and starts periodic background refresh if refreshIntervalMs > 0.
+   * Initializes the client. In 'local' mode, fetches the initial configuration snapshot,
+   * optionally starts periodic conditional polling, and optionally opens an SSE update stream.
    * Never throws if the platform is unreachable; falls back safely instead.
    */
   async initialize(): Promise<void> {
+    this.closed = false;
+
     if (this.mode === 'local') {
       await this.refreshConfig();
 
@@ -90,21 +96,66 @@ export class FeatureFlagClient {
           (this.refreshTimer as { unref: () => void }).unref();
         }
       }
+
+      if (this.streamEnabled && !this.streamAbortController) {
+        void this.startSseStream();
+      }
     }
 
     this.initialized = true;
     this.safeLog('info', 'FeatureFlagClient initialized', {
       mode: this.mode,
+      stream: this.streamEnabled,
       configVersion: this.snapshot?.configVersion ?? 0
     });
   }
 
   /**
    * Fetches and validates the latest configuration snapshot from /api/v1/sdk/config.
+   * Sends ETag / sinceVersion headers so unchanged configs return 304 Not Modified.
    */
   async refreshConfig(): Promise<boolean> {
     try {
-      const data = await this.requestJson<unknown>('/api/v1/sdk/config', { method: 'GET' });
+      const currentVersion = this.snapshot?.configVersion;
+      const path =
+        currentVersion !== undefined
+          ? `/api/v1/sdk/config?sinceVersion=${currentVersion}`
+          : '/api/v1/sdk/config';
+      const headers: Record<string, string> = {};
+      if (currentVersion !== undefined) {
+        headers['If-None-Match'] = `"v${currentVersion}"`;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      let response: Response;
+      try {
+        response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+          method: 'GET',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-SDK-Key': this.sdkKey,
+            ...headers
+          }
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (response.status === 304) {
+        this.safeLog('debug', 'Configuration unchanged (304 Not Modified)', {
+          configVersion: currentVersion
+        });
+        return false;
+      }
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} from ${path}`);
+      }
+
+      const data = (await response.json()) as unknown;
       if (!isValidSnapshot(data)) {
         this.safeLog('warn', 'Ignored invalid configuration snapshot payload');
         return false;
@@ -292,9 +343,57 @@ export class FeatureFlagClient {
   }
 
   close(): void {
+    this.closed = true;
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer);
       this.refreshTimer = null;
+    }
+    if (this.streamAbortController) {
+      this.streamAbortController.abort();
+      this.streamAbortController = null;
+    }
+  }
+
+  private async startSseStream(): Promise<void> {
+    this.streamAbortController = new AbortController();
+    const signal = this.streamAbortController.signal;
+
+    try {
+      const response = await this.fetchImpl(`${this.baseUrl}/api/v1/sdk/stream`, {
+        method: 'GET',
+        signal,
+        headers: {
+          Accept: 'text/event-stream',
+          'X-SDK-Key': this.sdkKey
+        }
+      });
+
+      if (!response.ok || !response.body) {
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (!this.closed) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          if (frame.includes('event: config_updated')) {
+            await this.refreshConfig();
+          }
+        }
+      }
+    } catch {
+      if (!this.closed) {
+        this.safeLog('debug', 'SSE config stream disconnected');
+      }
     }
   }
 

@@ -41,8 +41,17 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value ?? null);
 }
 
+export type EnvironmentConfigChangedHook = (
+  organizationId: number,
+  environmentId: number,
+  configVersion?: number
+) => Promise<void> | void;
+
 export class FlagsService {
-  constructor(private readonly repo: FlagsRepository) {}
+  constructor(
+    private readonly repo: FlagsRepository,
+    private readonly onEnvironmentConfigChanged?: EnvironmentConfigChangedHook
+  ) {}
 
   async listFlags(
     organizationId: number,
@@ -110,7 +119,7 @@ export class FlagsService {
       );
     }
 
-    return this.repo.createFlag({
+    const created = await this.repo.createFlag({
       organizationId: input.organizationId,
       projectId: env.projectId,
       environmentId: env.id,
@@ -130,6 +139,8 @@ export class FlagsService {
       changeReason: input.changeReason?.trim() ?? null,
       actorUserId: input.actorUserId
     });
+    await this.notifyConfigChanged(input.organizationId, env.id, env.configVersion + 1);
+    return created;
   }
 
   async updateFlag(input: {
@@ -191,6 +202,11 @@ export class FlagsService {
     if (!updated) {
       throw new NotFoundError('Feature flag not found');
     }
+    await this.notifyConfigChanged(
+      input.organizationId,
+      updated.environmentId,
+      (env?.configVersion ?? updated.configVersion) + 1
+    );
     return updated;
   }
 
@@ -228,6 +244,11 @@ export class FlagsService {
     if (!archived) {
       throw new NotFoundError('Feature flag not found');
     }
+    await this.notifyConfigChanged(
+      input.organizationId,
+      archived.environmentId,
+      (env?.configVersion ?? archived.configVersion) + 1
+    );
     return archived;
   }
 
@@ -436,7 +457,21 @@ export class FlagsService {
       }
     }
 
+    if (createdCount + updatedCount > 0) {
+      await this.notifyConfigChanged(input.organizationId, input.targetEnvironmentId);
+    }
+
     return { createdCount, updatedCount, skippedCount };
+  }
+
+  private async notifyConfigChanged(
+    organizationId: number,
+    environmentId: number,
+    configVersion?: number
+  ): Promise<void> {
+    if (this.onEnvironmentConfigChanged) {
+      await this.onEnvironmentConfigChanged(organizationId, environmentId, configVersion);
+    }
   }
 
   private async validatePrerequisite(

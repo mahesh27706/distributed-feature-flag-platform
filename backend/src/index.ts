@@ -27,8 +27,11 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     logger.info({ signal }, 'Shutting down server gracefully');
     server.close(async () => {
+      if (typeof app.locals.cleanupDistribution === 'function') {
+        await app.locals.cleanupDistribution();
+      }
       await closeDatabase();
-      logger.info('Server and database pool closed');
+      logger.info('Server, distribution clients, and database pool closed');
       process.exit(0);
     });
   };

@@ -57,11 +57,11 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** app integrates flags through SDK.
 
 ## Phase 7 — Distribution and caching
-- [ ] Redis cache and version strategy
-- [ ] Config snapshots and polling
-- [ ] SSE updates if appropriate
-- [ ] Invalidation, outage, stale-cache behavior
-- [ ] Consistency and latency tests
+- [x] Redis cache and version strategy
+- [x] Config snapshots and conditional polling (`ETag` / `sinceVersion` `304`)
+- [x] SSE updates (`GET /api/v1/sdk/stream` + SDK `stream: true`)
+- [x] Invalidation, outage, stale-cache behavior
+- [x] Consistency and outage tests
 **Deliverable:** efficient config propagation.
 
 ## Phase 8 — Telemetry & Org/Project Intelligence

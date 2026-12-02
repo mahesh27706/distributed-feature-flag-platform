@@ -82,6 +82,7 @@ export interface FeatureFlagClientOptions {
   mode?: 'remote' | 'local';
   timeoutMs?: number;
   refreshIntervalMs?: number;
+  stream?: boolean;
   defaultContext?: EvaluationContext;
   logger?: SdkLogger;
   fetchImpl?: typeof fetch;

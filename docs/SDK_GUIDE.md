@@ -15,7 +15,8 @@ const client = new FeatureFlagClient({
   sdkKey: process.env.FEATURE_FLAG_SDK_KEY!,
   baseUrl: 'http://localhost:3000',
   mode: 'local', // 'remote' evaluates via POST /api/v1/evaluate; 'local' caches GET /api/v1/sdk/config
-  refreshIntervalMs: 30_000
+  refreshIntervalMs: 30_000, // Conditional polling using ETag / sinceVersion (304 Not Modified when unchanged)
+  stream: true // Optional SSE listener (/api/v1/sdk/stream) for near-instant config updates
 });
 
 await client.initialize();

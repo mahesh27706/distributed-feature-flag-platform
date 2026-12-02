@@ -15,6 +15,9 @@ import { createAuditRouter } from './modules/audit/audit.routes';
 import { AuthRepository, MySqlAuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
+import { NoopConfigCache, RedisConfigCache } from './modules/distribution/config-cache';
+import { ConfigChangeNotifier } from './modules/distribution/config-notifier';
+import { ConfigCache } from './modules/distribution/distribution.types';
 import {
   EvaluationRepository,
   MySqlEvaluationRepository
@@ -54,6 +57,9 @@ export interface CreateAppOptions {
   jwtAccessExpiresIn?: string;
   refreshTokenTtlDays?: number;
   bcryptRounds?: number;
+  configCache?: ConfigCache;
+  configCacheTtlSeconds?: number;
+  configNotifier?: ConfigChangeNotifier;
   authRepo?: AuthRepository;
   organizationsRepo?: OrganizationsRepository;
   projectsRepo?: ProjectsRepository;
@@ -89,21 +95,30 @@ export function createApp(options: CreateAppOptions = {}): Express {
   let jwtAccessExpiresIn = options.jwtAccessExpiresIn;
   let refreshTokenTtlDays = options.refreshTokenTtlDays;
   let bcryptRounds = options.bcryptRounds;
+  let redisEnabled = false;
+  let redisUrl = 'redis://localhost:6379';
+  let cacheTtlSeconds = options.configCacheTtlSeconds ?? 60;
 
-  if (!jwtAccessSecret || !jwtAccessExpiresIn || !refreshTokenTtlDays || !bcryptRounds) {
-    try {
-      const env = getEnv();
-      jwtAccessSecret ??= env.JWT_ACCESS_SECRET;
-      jwtAccessExpiresIn ??= env.JWT_ACCESS_EXPIRES_IN;
-      refreshTokenTtlDays ??= env.REFRESH_TOKEN_TTL_DAYS;
-      bcryptRounds ??= env.BCRYPT_ROUNDS;
-    } catch {
-      jwtAccessSecret ??= DEV_DEFAULT_JWT_SECRET;
-      jwtAccessExpiresIn ??= '15m';
-      refreshTokenTtlDays ??= 7;
-      bcryptRounds ??= 10;
-    }
+  try {
+    const env = getEnv();
+    jwtAccessSecret ??= env.JWT_ACCESS_SECRET;
+    jwtAccessExpiresIn ??= env.JWT_ACCESS_EXPIRES_IN;
+    refreshTokenTtlDays ??= env.REFRESH_TOKEN_TTL_DAYS;
+    bcryptRounds ??= env.BCRYPT_ROUNDS;
+    redisEnabled = env.REDIS_ENABLED;
+    redisUrl = env.REDIS_URL;
+    cacheTtlSeconds = options.configCacheTtlSeconds ?? env.CONFIG_CACHE_TTL_SECONDS;
+  } catch {
+    jwtAccessSecret ??= DEV_DEFAULT_JWT_SECRET;
+    jwtAccessExpiresIn ??= '15m';
+    refreshTokenTtlDays ??= 7;
+    bcryptRounds ??= 10;
   }
+
+  const configCache: ConfigCache =
+    options.configCache ?? (redisEnabled ? new RedisConfigCache(redisUrl) : new NoopConfigCache());
+  const configNotifier: ConfigChangeNotifier =
+    options.configNotifier ?? new ConfigChangeNotifier(redisEnabled ? redisUrl : undefined);
 
   const authRepo = options.authRepo ?? new MySqlAuthRepository(getPool());
   const organizationsRepo = options.organizationsRepo ?? new MySqlOrganizationsRepository(getPool());
@@ -121,9 +136,23 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
   const organizationsService = new OrganizationsService(organizationsRepo, bcryptRounds);
   const projectsService = new ProjectsService(projectsRepo);
-  const flagsService = new FlagsService(flagsRepo);
+  const flagsService = new FlagsService(
+    flagsRepo,
+    async (organizationId, environmentId, configVersion) => {
+      await configCache.invalidateSnapshot(organizationId, environmentId);
+      await configNotifier.publish({
+        organizationId,
+        environmentId,
+        configVersion: configVersion ?? 0,
+        timestamp: new Date().toISOString()
+      });
+    }
+  );
   const groupsService = new GroupsService(groupsRepo);
-  const evaluationService = new EvaluationService(evaluationRepo);
+  const evaluationService = new EvaluationService(evaluationRepo, {
+    cache: configCache,
+    cacheTtlSeconds
+  });
 
   const guards = createAuthGuards({
     jwtAccessSecret,
@@ -131,7 +160,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
 
   const v1Router = Router();
-  v1Router.use(createHealthRouter({ checkDb: options.checkDb }));
+  v1Router.use(
+    createHealthRouter({
+      checkDb: options.checkDb,
+      checkCache: () => configCache.checkHealth()
+    })
+  );
   v1Router.use(
     '/auth',
     createAuthRouter(authService, guards, { enableRateLimit: options.enableRateLimit })
@@ -140,7 +174,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/evaluate',
     createSdkEvaluationRouter(evaluationService, { enableRateLimit: options.enableRateLimit })
   );
-  v1Router.use('/sdk', createSdkConfigRouter(evaluationService));
+  v1Router.use('/sdk', createSdkConfigRouter(evaluationService, configNotifier));
   v1Router.use('/organizations', createOrganizationsRouter(organizationsService, guards));
   v1Router.use('/organizations/:orgId/projects', createProjectsRouter(projectsService, guards));
   v1Router.use(
@@ -160,6 +194,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use(notFoundHandler);
   app.use(errorHandler);
+
+  app.locals.cleanupDistribution = async () => {
+    await Promise.all([configCache.close(), configNotifier.close()]);
+  };
 
   return app;
 }
