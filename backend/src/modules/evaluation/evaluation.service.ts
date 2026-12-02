@@ -4,6 +4,7 @@ import { logger } from '../../common/logger';
 import { NoopConfigCache } from '../distribution/config-cache';
 import { ConfigCache, EnvironmentConfigSnapshot } from '../distribution/distribution.types';
 import { FeatureFlagRecord } from '../flags/flags.types';
+import { defaultMetrics, PlatformMetrics } from '../observability/metrics';
 import { EvaluationContext, EvaluationResult, evaluateFlag } from './engine';
 import {
   EvaluationRepository,
@@ -16,11 +17,13 @@ export type CacheStatus = 'HIT' | 'MISS' | 'BYPASS';
 export interface EvaluationServiceOptions {
   cache?: ConfigCache;
   cacheTtlSeconds?: number;
+  metrics?: PlatformMetrics;
 }
 
 export class EvaluationService {
   private readonly cache: ConfigCache;
   private readonly cacheTtlSeconds: number;
+  private readonly metrics: PlatformMetrics;
 
   constructor(
     private readonly repo: EvaluationRepository,
@@ -28,6 +31,7 @@ export class EvaluationService {
   ) {
     this.cache = options.cache ?? new NoopConfigCache();
     this.cacheTtlSeconds = options.cacheTtlSeconds ?? 60;
+    this.metrics = options.metrics ?? defaultMetrics;
   }
 
   async authenticateSdkKey(rawKey: string): Promise<ResolvedSdkKeyContext> {
@@ -50,9 +54,11 @@ export class EvaluationService {
       try {
         const cached = await this.cache.getSnapshot(organizationId, environmentId);
         if (cached) {
+          this.metrics.configCacheEventsTotal.inc({ result: 'hit' });
           return { snapshot: cached, cacheStatus: 'HIT' };
         }
       } catch (err) {
+        this.metrics.configCacheEventsTotal.inc({ result: 'error' });
         logger.warn(
           { err: err instanceof Error ? err.message : err, organizationId, environmentId },
           'Cache read error; falling back to MySQL'
@@ -88,9 +94,11 @@ export class EvaluationService {
           'Cache write error; continuing with MySQL response'
         );
       }
+      this.metrics.configCacheEventsTotal.inc({ result: 'miss' });
       return { snapshot, cacheStatus: 'MISS' };
     }
 
+    this.metrics.configCacheEventsTotal.inc({ result: 'bypass' });
     return { snapshot, cacheStatus: 'BYPASS' };
   }
 
@@ -155,9 +163,12 @@ export class EvaluationService {
       fallbackValue: input.fallbackValue ?? null
     });
 
+    const latencyMs = Number((performance.now() - start).toFixed(3));
+    this.metrics.flagEvaluationsTotal.inc({ reason: result.reason });
+    this.metrics.flagEvaluationDurationMs.observe(latencyMs);
+
     const flag = flagsByKey.get(input.flagKey);
     if (flag) {
-      const latencyMs = Number((performance.now() - start).toFixed(3));
       this.repo
         .recordEvaluation({
           organizationId: input.sdkContext.organizationId,

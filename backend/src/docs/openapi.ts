@@ -22,6 +22,7 @@ export const openApiSpec = {
     { name: 'Evaluation', description: 'SDK evaluation and dashboard debug playground' },
     { name: 'Telemetry', description: 'Separated evaluation, exposure, and conversion event ingestion' },
     { name: 'Analytics', description: 'Organization, project, and flag intelligence insights' },
+    { name: 'Observability', description: 'Prometheus metrics and release health guardrails' },
     { name: 'Webhooks', description: 'Environment change webhook notifications' },
     { name: 'Audit', description: 'Organization-wide configuration change history' }
   ],
@@ -756,6 +757,52 @@ export const openApiSpec = {
           { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } }
         ],
         responses: { '200': { description: 'Recent evaluation history' } }
+      }
+    },
+    '/metrics': {
+      get: {
+        tags: ['Observability'],
+        summary: 'Prometheus metrics exposition endpoint',
+        responses: { '200': { description: 'Prometheus metrics text payload' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}/health': {
+      get: {
+        tags: ['Observability'],
+        summary: 'Evaluate release health SLIs and rollout recommendation for a flag',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Rollout health report' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}/rollback': {
+      post: {
+        tags: ['Observability'],
+        summary: 'Execute manual or safeguarded automated rollback for a flag',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['reason'],
+                properties: {
+                  reason: { type: 'string', example: 'Error rate exceeded 5% guardrail' },
+                  autoEvaluate: { type: 'boolean', example: true }
+                }
+              }
+            }
+          }
+        },
+        responses: { '200': { description: 'Rollback outcome' } }
       }
     },
     '/organizations/{orgId}/audit-logs': {
