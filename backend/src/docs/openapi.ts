@@ -2,7 +2,7 @@ export const openApiSpec = {
   openapi: '3.0.3',
   info: {
     title: 'Distributed Feature Flag & Telemetry Platform API',
-    version: '0.3.0',
+    version: '0.4.0',
     description:
       'REST API for feature flag management, deterministic evaluation, and separated evaluation/exposure/conversion telemetry.'
   },
@@ -17,7 +17,9 @@ export const openApiSpec = {
     { name: 'Auth', description: 'Registration, login, token rotation, and current profile' },
     { name: 'Organizations', description: 'Multi-tenant organization and RBAC member management' },
     { name: 'Projects', description: 'Projects, environments, and scoped SDK key management' },
+    { name: 'Groups', description: 'Reusable user cohorts for group targeting' },
     { name: 'Flags', description: 'Feature flags, kill switch, rollout history, and env promotion' },
+    { name: 'Evaluation', description: 'SDK evaluation and dashboard debug playground' },
     { name: 'Audit', description: 'Organization-wide configuration change history' }
   ],
   paths: {
@@ -50,11 +52,11 @@ export const openApiSpec = {
                 type: 'object',
                 required: ['email', 'password', 'fullName', 'organizationName'],
                 properties: {
-                  email: { type: 'string', format: 'email' },
-                  password: { type: 'string', minLength: 8 },
-                  fullName: { type: 'string' },
-                  organizationName: { type: 'string' },
-                  organizationSlug: { type: 'string' }
+                  email: { type: 'string', format: 'email', example: 'founder@acme.dev' },
+                  password: { type: 'string', minLength: 8, example: 'StrongPass123!' },
+                  fullName: { type: 'string', example: 'Asha Patel' },
+                  organizationName: { type: 'string', example: 'Acme Corp' },
+                  organizationSlug: { type: 'string', example: 'acme-corp' }
                 }
               }
             }
@@ -75,8 +77,8 @@ export const openApiSpec = {
                 type: 'object',
                 required: ['email', 'password'],
                 properties: {
-                  email: { type: 'string', format: 'email' },
-                  password: { type: 'string' }
+                  email: { type: 'string', format: 'email', example: 'founder@acme.dev' },
+                  password: { type: 'string', example: 'StrongPass123!' }
                 }
               }
             }
@@ -89,6 +91,20 @@ export const openApiSpec = {
       post: {
         tags: ['Auth'],
         summary: 'Rotate a refresh token and obtain a new access token',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['refreshToken'],
+                properties: {
+                  refreshToken: { type: 'string' }
+                }
+              }
+            }
+          }
+        },
         responses: { '200': { description: 'New token pair issued' } }
       }
     },
@@ -96,6 +112,20 @@ export const openApiSpec = {
       post: {
         tags: ['Auth'],
         summary: 'Revoke a refresh token',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['refreshToken'],
+                properties: {
+                  refreshToken: { type: 'string' }
+                }
+              }
+            }
+          }
+        },
         responses: { '204': { description: 'Refresh token revoked' } }
       }
     },
@@ -118,6 +148,21 @@ export const openApiSpec = {
         tags: ['Organizations'],
         summary: 'Create a new organization',
         security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string', example: 'ShopSphere Labs' },
+                  slug: { type: 'string', example: 'shopsphere-labs' }
+                }
+              }
+            }
+          }
+        },
         responses: { '201': { description: 'Organization created' } }
       }
     },
@@ -143,6 +188,23 @@ export const openApiSpec = {
         summary: 'Add or provision a member (ADMIN only)',
         security: [{ BearerAuth: [] }],
         parameters: [{ name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['email', 'role'],
+                properties: {
+                  email: { type: 'string', format: 'email' },
+                  role: { type: 'string', enum: ['ADMIN', 'DEVELOPER', 'VIEWER'] },
+                  fullName: { type: 'string' },
+                  temporaryPassword: { type: 'string', minLength: 8 }
+                }
+              }
+            }
+          }
+        },
         responses: { '201': { description: 'Member added' } }
       }
     },
@@ -187,6 +249,22 @@ export const openApiSpec = {
           { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
           { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string', example: 'QA' },
+                  envKey: { type: 'string', example: 'qa' },
+                  isProduction: { type: 'boolean', example: false }
+                }
+              }
+            }
+          }
+        },
         responses: { '201': { description: 'Environment created' } }
       }
     },
@@ -211,6 +289,21 @@ export const openApiSpec = {
           { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
           { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string', example: 'Prod Backend Key' },
+                  keyType: { type: 'string', enum: ['SERVER', 'CLIENT'], example: 'SERVER' }
+                }
+              }
+            }
+          }
+        },
         responses: { '201': { description: 'SDK key created' } }
       }
     },
@@ -225,7 +318,100 @@ export const openApiSpec = {
           { name: 'environmentId', in: 'path', required: true, schema: { type: 'integer' } },
           { name: 'keyId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  gracePeriodHours: { type: 'integer', example: 24 }
+                }
+              }
+            }
+          }
+        },
         responses: { '201': { description: 'New rotated SDK key created' } }
+      }
+    },
+    '/organizations/{orgId}/projects/{projectId}/groups': {
+      get: {
+        tags: ['Groups'],
+        summary: 'List targeting user groups in a project',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Groups list' } }
+      },
+      post: {
+        tags: ['Groups'],
+        summary: 'Create a reusable user targeting group',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['groupKey', 'name'],
+                properties: {
+                  groupKey: { type: 'string', example: 'beta_testers' },
+                  name: { type: 'string', example: 'Beta Testers' },
+                  description: { type: 'string', example: 'Internal QA and early-access users' }
+                }
+              }
+            }
+          }
+        },
+        responses: { '201': { description: 'Group created' } }
+      }
+    },
+    '/organizations/{orgId}/projects/{projectId}/groups/{groupId}/members': {
+      get: {
+        tags: ['Groups'],
+        summary: 'List application users in a group',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'groupId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        responses: { '200': { description: 'Group members' } }
+      },
+      post: {
+        tags: ['Groups'],
+        summary: 'Add an application user to a targeting group',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'groupId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['externalUserId'],
+                properties: {
+                  externalUserId: { type: 'string', example: 'customer_1001' },
+                  attributes: {
+                    type: 'object',
+                    example: { plan: 'premium', country: 'India' }
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: { '201': { description: 'User added to group' } }
       }
     },
     '/organizations/{orgId}/environments/{environmentId}/flags': {
@@ -289,6 +475,21 @@ export const openApiSpec = {
           { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
           { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  isEnabled: { type: 'boolean', example: true },
+                  rolloutPercentage: { type: 'number', example: 50 },
+                  changeReason: { type: 'string', example: 'Expanding rollout to 50%' }
+                }
+              }
+            }
+          }
+        },
         responses: { '200': { description: 'Flag updated' } }
       },
       delete: {
@@ -311,6 +512,21 @@ export const openApiSpec = {
           { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
           { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['isEnabled'],
+                properties: {
+                  isEnabled: { type: 'boolean', example: false },
+                  changeReason: { type: 'string', example: 'Disabling due to checkout error spike' }
+                }
+              }
+            }
+          }
+        },
         responses: { '200': { description: 'Flag toggled' } }
       }
     },
@@ -335,6 +551,22 @@ export const openApiSpec = {
           { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
           { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['sourceEnvironmentId', 'targetEnvironmentId'],
+                properties: {
+                  sourceEnvironmentId: { type: 'integer', example: 2 },
+                  targetEnvironmentId: { type: 'integer', example: 3 },
+                  flagKeys: { type: 'array', items: { type: 'string' } }
+                }
+              }
+            }
+          }
+        },
         responses: { '200': { description: 'Diff summary' } }
       }
     },
@@ -347,7 +579,149 @@ export const openApiSpec = {
           { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
           { name: 'projectId', in: 'path', required: true, schema: { type: 'integer' } }
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['sourceEnvironmentId', 'targetEnvironmentId', 'changeReason'],
+                properties: {
+                  sourceEnvironmentId: { type: 'integer', example: 2 },
+                  targetEnvironmentId: { type: 'integer', example: 3 },
+                  changeReason: {
+                    type: 'string',
+                    example: 'Promoted verified staging flags to production'
+                  },
+                  flagKeys: { type: 'array', items: { type: 'string' } }
+                }
+              }
+            }
+          }
+        },
         responses: { '200': { description: 'Promotion applied' } }
+      }
+    },
+    '/evaluate': {
+      post: {
+        tags: ['Evaluation'],
+        summary: 'Evaluate a single flag for an application context using an SDK key',
+        security: [{ SdkKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['flagKey'],
+                properties: {
+                  flagKey: { type: 'string', example: 'new_checkout' },
+                  fallbackValue: { example: false },
+                  context: {
+                    type: 'object',
+                    properties: {
+                      userId: { type: 'string', example: 'customer_1001' },
+                      attributes: {
+                        type: 'object',
+                        example: { plan: 'premium', country: 'India' }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: { '200': { description: 'Deterministic flag evaluation result' } }
+      }
+    },
+    '/evaluate/batch': {
+      post: {
+        tags: ['Evaluation'],
+        summary: 'Evaluate up to 50 flags in one request using an SDK key',
+        security: [{ SdkKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['flags'],
+                properties: {
+                  flags: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      required: ['flagKey'],
+                      properties: {
+                        flagKey: { type: 'string', example: 'new_checkout' },
+                        fallbackValue: { example: false }
+                      }
+                    }
+                  },
+                  context: {
+                    type: 'object',
+                    properties: {
+                      userId: { type: 'string', example: 'customer_1001' },
+                      attributes: { type: 'object', example: { plan: 'premium' } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: { '200': { description: 'Batch evaluation results' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}/evaluate': {
+      post: {
+        tags: ['Evaluation'],
+        summary: 'Debug Playground evaluation returning full rule & hash bucket trace',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  dryRun: { type: 'boolean', example: true },
+                  fallbackValue: { example: false },
+                  context: {
+                    type: 'object',
+                    properties: {
+                      userId: { type: 'string', example: 'customer_1001' },
+                      attributes: {
+                        type: 'object',
+                        example: { plan: 'premium', country: 'India' }
+                      },
+                      groupKeys: { type: 'array', items: { type: 'string' } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: { '200': { description: 'Evaluation result with step-by-step trace' } }
+      }
+    },
+    '/organizations/{orgId}/flags/{flagId}/evaluations': {
+      get: {
+        tags: ['Evaluation'],
+        summary: 'List recent recorded evaluation decisions for a flag',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'orgId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'flagId', in: 'path', required: true, schema: { type: 'integer' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } }
+        ],
+        responses: { '200': { description: 'Recent evaluation history' } }
       }
     },
     '/organizations/{orgId}/audit-logs': {
@@ -371,6 +745,11 @@ export const openApiSpec = {
         type: 'http',
         scheme: 'bearer',
         bearerFormat: 'JWT'
+      },
+      SdkKeyAuth: {
+        type: 'apiKey',
+        in: 'header',
+        name: 'X-SDK-Key'
       }
     },
     schemas: {

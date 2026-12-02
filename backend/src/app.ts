@@ -15,9 +15,21 @@ import { createAuditRouter } from './modules/audit/audit.routes';
 import { AuthRepository, MySqlAuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
+import {
+  EvaluationRepository,
+  MySqlEvaluationRepository
+} from './modules/evaluation/evaluation.repository';
+import {
+  createDebugEvaluationRouter,
+  createSdkEvaluationRouter
+} from './modules/evaluation/evaluation.routes';
+import { EvaluationService } from './modules/evaluation/evaluation.service';
 import { FlagsRepository, MySqlFlagsRepository } from './modules/flags/flags.repository';
 import { createFlagsRouter } from './modules/flags/flags.routes';
 import { FlagsService } from './modules/flags/flags.service';
+import { GroupsRepository, MySqlGroupsRepository } from './modules/groups/groups.repository';
+import { createGroupsRouter } from './modules/groups/groups.routes';
+import { GroupsService } from './modules/groups/groups.service';
 import { createHealthRouter } from './modules/health/health.routes';
 import {
   MySqlOrganizationsRepository,
@@ -46,6 +58,8 @@ export interface CreateAppOptions {
   projectsRepo?: ProjectsRepository;
   flagsRepo?: FlagsRepository;
   auditRepo?: AuditRepository;
+  groupsRepo?: GroupsRepository;
+  evaluationRepo?: EvaluationRepository;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -95,6 +109,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const projectsRepo = options.projectsRepo ?? new MySqlProjectsRepository(getPool());
   const flagsRepo = options.flagsRepo ?? new MySqlFlagsRepository(getPool());
   const auditRepo = options.auditRepo ?? new MySqlAuditRepository(getPool());
+  const groupsRepo = options.groupsRepo ?? new MySqlGroupsRepository(getPool());
+  const evaluationRepo = options.evaluationRepo ?? new MySqlEvaluationRepository(getPool());
 
   const authService = new AuthService(authRepo, {
     jwtAccessSecret,
@@ -105,6 +121,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const organizationsService = new OrganizationsService(organizationsRepo, bcryptRounds);
   const projectsService = new ProjectsService(projectsRepo);
   const flagsService = new FlagsService(flagsRepo);
+  const groupsService = new GroupsService(groupsRepo);
+  const evaluationService = new EvaluationService(evaluationRepo);
 
   const guards = createAuthGuards({
     jwtAccessSecret,
@@ -117,9 +135,18 @@ export function createApp(options: CreateAppOptions = {}): Express {
     '/auth',
     createAuthRouter(authService, guards, { enableRateLimit: options.enableRateLimit })
   );
+  v1Router.use(
+    '/evaluate',
+    createSdkEvaluationRouter(evaluationService, { enableRateLimit: options.enableRateLimit })
+  );
   v1Router.use('/organizations', createOrganizationsRouter(organizationsService, guards));
   v1Router.use('/organizations/:orgId/projects', createProjectsRouter(projectsService, guards));
+  v1Router.use(
+    '/organizations/:orgId/projects/:projectId/groups',
+    createGroupsRouter(groupsService, guards)
+  );
   v1Router.use('/organizations/:orgId', createFlagsRouter(flagsService, guards));
+  v1Router.use('/organizations/:orgId', createDebugEvaluationRouter(evaluationService, guards));
   v1Router.use('/organizations/:orgId/audit-logs', createAuditRouter(auditRepo, guards));
 
   v1Router.get('/openapi.json', (_req, res) => {

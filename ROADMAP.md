@@ -41,12 +41,12 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** flags managed through API.
 
 ## Phase 5 — Evaluation engine
-- [ ] Evaluation contract and fallback behavior
-- [ ] Attribute targeting operators & prerequisite checks
-- [ ] Group targeting
-- [ ] Deterministic percentage rollout
-- [ ] Rule precedence, reason codes, and debug evaluation playground API
-- [ ] Edge-case tests
+- [x] Evaluation contract and fallback behavior
+- [x] Attribute targeting operators & prerequisite checks
+- [x] Group targeting
+- [x] Deterministic percentage rollout
+- [x] Rule precedence, reason codes, and debug evaluation playground API
+- [x] Edge-case tests
 **Deliverable:** repeatable evaluation decisions.
 
 ## Phase 6 — JavaScript/TypeScript SDK
