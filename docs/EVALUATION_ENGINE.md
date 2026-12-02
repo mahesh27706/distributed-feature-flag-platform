@@ -52,6 +52,7 @@ Malformed rules must be rejected by Zod validation at write time and never silen
 
 - `FLAG_NOT_FOUND`
 - `FLAG_ARCHIVED`
+- `PREREQUISITE_NOT_MET`
 - `FLAG_DISABLED`
 - `MISSING_USER_CONTEXT`
 - `TARGETING_NO_MATCH`
