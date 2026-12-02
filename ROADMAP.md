@@ -75,22 +75,22 @@ Work in dependency order. Each phase should have a demonstrable, tested delivera
 **Deliverable:** reliable event pipeline and analytics APIs.
 
 ## Phase 9 — Frontend
-- [ ] React/TypeScript setup
-- [ ] Auth and organization/project navigation
-- [ ] Organization Intelligence & Project App Health dashboards
-- [ ] Environments, flag list/detail, and env promotion diff
-- [ ] Flag creation/editing, targeting & rollout UI, kill-switch confirmation
-- [ ] Debug evaluation playground (rule & hash bucket trace)
-- [ ] Groups, funnel charts, audit history
-- [ ] UI tests
+- [x] React/TypeScript setup (Vite + Tailwind + TanStack Query + Recharts)
+- [x] Auth and organization/project navigation
+- [x] Organization Intelligence & Project App Health dashboards
+- [x] Environments, flag list/detail, and env promotion diff
+- [x] Flag creation/editing, targeting & rollout UI, kill-switch confirmation
+- [x] Debug evaluation playground (rule & hash bucket trace)
+- [x] Groups, funnel charts, SDK keys, webhooks, audit history
+- [x] UI tests
 **Deliverable:** platform managed through dashboard.
 
 ## Phase 10 — Monitoring and release safety
-- [ ] Metrics, logs, tracing
-- [ ] Evaluation latency/error monitoring
-- [ ] Rollout health indicators and alerts
-- [ ] Rollback recommendations
-- [ ] Automated rollback only with safeguards/tests
+- [x] Metrics, logs, tracing (Prometheus `/metrics`, Pino, W3C `traceparent`)
+- [x] Evaluation latency/error monitoring
+- [x] Rollout health indicators and alerts (`GET /flags/:flagId/health`)
+- [x] Rollback recommendations
+- [x] Automated rollback only with safeguards/tests (`POST /flags/:flagId/rollback`)
 **Deliverable:** visibility into release health.
 
 ## Phase 11 — Testing and deployment

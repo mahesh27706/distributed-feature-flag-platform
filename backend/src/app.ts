@@ -39,7 +39,16 @@ import { FlagsService } from './modules/flags/flags.service';
 import { GroupsRepository, MySqlGroupsRepository } from './modules/groups/groups.repository';
 import { createGroupsRouter } from './modules/groups/groups.routes';
 import { GroupsService } from './modules/groups/groups.service';
-import { createHealthRouter } from './modules/health/health.routes';
+import {
+  createHealthRouter
+} from './modules/health/health.routes';
+import { GuardrailsService } from './modules/observability/guardrails.service';
+import { createMetricsMiddleware, defaultMetrics, PlatformMetrics } from './modules/observability/metrics';
+import {
+  createGuardrailsRouter,
+  createMetricsRouter
+} from './modules/observability/observability.routes';
+import { traceContextMiddleware } from './modules/observability/tracing';
 import {
   MySqlOrganizationsRepository,
   OrganizationsRepository
@@ -87,6 +96,7 @@ export interface CreateAppOptions {
   configNotifier?: ConfigChangeNotifier;
   telemetryTransport?: TelemetryTransport;
   webhookFetchImpl?: typeof fetch;
+  metrics?: PlatformMetrics;
   authRepo?: AuthRepository;
   organizationsRepo?: OrganizationsRepository;
   projectsRepo?: ProjectsRepository;
@@ -109,8 +119,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
       credentials: true
     })
   );
+  const metrics = options.metrics ?? defaultMetrics;
+
   app.use(express.json({ limit: '1mb' }));
   app.use(requestIdMiddleware);
+  app.use(traceContextMiddleware);
+  app.use(createMetricsMiddleware(metrics));
 
   if (options.enableRequestLogging !== false && process.env.NODE_ENV !== 'test') {
     app.use(
@@ -213,9 +227,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const groupsService = new GroupsService(groupsRepo);
   const evaluationService = new EvaluationService(evaluationRepo, {
     cache: configCache,
-    cacheTtlSeconds
+    cacheTtlSeconds,
+    metrics
   });
   const telemetryService = new TelemetryService(telemetryRepo, telemetryTransport);
+  const guardrailsService = new GuardrailsService(flagsRepo, evaluationRepo, flagsService);
 
   const guards = createAuthGuards({
     jwtAccessSecret,
@@ -256,15 +272,18 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   v1Router.use('/organizations/:orgId', createFlagsRouter(flagsService, guards));
   v1Router.use('/organizations/:orgId', createDebugEvaluationRouter(evaluationService, guards));
+  v1Router.use('/organizations/:orgId', createGuardrailsRouter(guardrailsService, guards));
   v1Router.use('/organizations/:orgId', createAnalyticsRouter(analyticsRepo, guards));
   v1Router.use('/organizations/:orgId/telemetry', createTelemetryRetentionRouter(telemetryService, guards));
   v1Router.use('/organizations/:orgId/audit-logs', createAuditRouter(auditRepo, guards));
+  v1Router.use(createMetricsRouter(metrics));
 
   v1Router.get('/openapi.json', (_req, res) => {
     res.status(200).json(openApiSpec);
   });
   v1Router.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
+  app.use(createMetricsRouter(metrics));
   app.use('/api/v1', v1Router);
 
   app.use(notFoundHandler);
