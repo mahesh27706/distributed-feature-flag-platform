@@ -295,6 +295,7 @@ class InMemoryPhase7Store
   async resolveStoredUserContext() {
     return null;
   }
+  async upsertUserContext() {}
   async recordEvaluation() {}
   async listFlagEvaluations() {
     return [];

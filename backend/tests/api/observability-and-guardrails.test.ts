@@ -305,6 +305,7 @@ class InMemoryPhase10Store
   async resolveStoredUserContext() {
     return null;
   }
+  async upsertUserContext() {}
   async recordEvaluation(input: {
     organizationId: number;
     projectId: number;

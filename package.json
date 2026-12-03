@@ -6,11 +6,13 @@
   "workspaces": [
     "backend",
     "frontend",
-    "sdk/javascript"
+    "sdk/javascript",
+    "demo-shopsphere"
   ],
   "scripts": {
     "dev:backend": "npm run dev --workspace=backend",
     "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:shopsphere": "npm run dev --workspace=demo-shopsphere",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

@@ -14,6 +14,18 @@ describe('Health & OpenAPI endpoints', () => {
     expect(typeof res.body.uptimeSeconds).toBe('number');
   });
 
+  it('allows the ShopSphere storefront origin through CORS', async () => {
+    const app = createApp({
+      enableRequestLogging: false,
+      corsOrigin: 'http://localhost:5173'
+    });
+    const res = await request(app)
+      .get('/api/v1/health')
+      .set('Origin', 'http://localhost:5174');
+
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5174');
+  });
+
   it('GET /api/v1/ready returns 200 ready when MySQL check succeeds', async () => {
     const app = createApp({
       enableRequestLogging: false,

@@ -337,6 +337,12 @@ export class EvaluationService {
       return { mergedContext: context, resolvedGroupKeys, applicationUserId: null };
     }
 
+    await this.repo.upsertUserContext(
+      organizationId,
+      projectId,
+      context.userId,
+      context.attributes ?? {}
+    );
     const stored = await this.repo.resolveStoredUserContext(
       organizationId,
       projectId,

@@ -496,6 +496,33 @@ class InMemoryPhase5Store
       groupKeys
     };
   }
+  async upsertUserContext(
+    organizationId: number,
+    projectId: number,
+    externalUserId: string,
+    attributes: Record<string, unknown>
+  ) {
+    const appUser = this.appUsers.find(
+      (au) =>
+        au.organizationId === organizationId &&
+        au.projectId === projectId &&
+        au.externalUserId === externalUserId
+    );
+    if (appUser) {
+      appUser.attributes = { ...appUser.attributes, ...attributes };
+      return;
+    }
+    this.appUsers.push({
+      id: this.nextId++,
+      organizationId,
+      projectId,
+      externalUserId,
+      attributes
+    });
+  }
+  getAppUserByExternalId(externalUserId: string) {
+    return this.appUsers.find((user) => user.externalUserId === externalUserId);
+  }
   async recordEvaluation(input: {
     organizationId: number;
     projectId: number;
@@ -676,6 +703,9 @@ describe('Phase 5 — User Groups, SDK Evaluation & Debug Playground API', () =>
     expect(batchRes.body.results[0].reason).toBe('TARGETING_NO_MATCH');
     expect(batchRes.body.results[1].value).toBe(false);
     expect(batchRes.body.results[1].reason).toBe('PREREQUISITE_NOT_MET');
+    expect(store.getAppUserByExternalId('customer_9999')?.attributes).toEqual({
+      plan: 'free'
+    });
 
     // Dashboard Debug Playground returns full trace without recording when dryRun: true
     const debugRes = await request(app)

@@ -27,6 +27,19 @@ A multi-tenant feature flag management, deterministic evaluation, and separated 
    ```
 4. Open the dashboard at `http://localhost:5173` and Swagger API docs at `http://localhost:3000/api/v1/docs`.
 
+### ShopSphere storefront demo
+
+With the backend running and database seeded, start the standalone storefront:
+
+```powershell
+npm run dev:shopsphere
+```
+
+Open `http://localhost:5174`, paste a development SDK key, and switch between
+the preset or custom ShopSphere users. Flag changes are picked up through the
+SDK configuration stream and re-evaluated for the active user. The demo is
+described in [demo-shopsphere/README.md](demo-shopsphere/README.md).
+
 ## Full-Stack Docker Compose
 ```powershell
 docker compose up --build -d

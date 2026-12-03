@@ -117,6 +117,37 @@ INSERT INTO feature_flags (
     'v1', NULL, NULL, TRUE, 90, 1, 1, 1
   ),
   (
+    6, 1, 1, 3, 'ai_search_bar', 'AI Smart Search',
+    'Personalized smart search and curated discovery filters',
+    'BOOLEAN', CAST('false' AS JSON), CAST('true' AS JSON), TRUE, 100.00,
+    'v1', NULL, NULL, FALSE, 30, 1, 1, 1
+  ),
+  (
+    7, 1, 1, 3, 'dark_mode_v2', 'Midnight Storefront Theme',
+    'Midnight dark-mode experience for the ShopSphere storefront',
+    'BOOLEAN', CAST('false' AS JSON), CAST('true' AS JSON), TRUE, 100.00,
+    'v1', NULL, NULL, FALSE, 30, 1, 1, 1
+  ),
+  (
+    8, 1, 1, 1, 'checkout_banner_copy', 'Checkout Promo Banner Text',
+    'Storefront announcement copy for the development environment',
+    'STRING', CAST('"A little joy, delivered. Free shipping over ₹999."' AS JSON),
+    CAST('"A little joy, delivered. Free shipping over ₹999."' AS JSON), TRUE, 100.00,
+    'v1', NULL, NULL, TRUE, 90, 1, 1, 1
+  ),
+  (
+    9, 1, 1, 1, 'ai_search_bar', 'AI Smart Search',
+    'Personalized smart search and curated discovery filters',
+    'BOOLEAN', CAST('false' AS JSON), CAST('true' AS JSON), TRUE, 100.00,
+    'v1', NULL, NULL, FALSE, 30, 1, 1, 1
+  ),
+  (
+    10, 1, 1, 1, 'dark_mode_v2', 'Midnight Storefront Theme',
+    'Midnight dark-mode experience for the ShopSphere storefront',
+    'BOOLEAN', CAST('false' AS JSON), CAST('true' AS JSON), TRUE, 100.00,
+    'v1', NULL, NULL, FALSE, 30, 1, 1, 1
+  ),
+  (
     5, 2, 3, 6, 'instant_upi_settlement', 'Instant UPI Settlement',
     'Tenant-isolated flag belonging exclusively to NimbusPay',
     'BOOLEAN', CAST('false' AS JSON), CAST('true' AS JSON), FALSE, 0.00,

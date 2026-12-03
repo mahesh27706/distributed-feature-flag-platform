@@ -53,6 +53,12 @@ export interface EvaluationRepository {
     projectId: number,
     externalUserId: string
   ): Promise<StoredAppUserContext | null>;
+  upsertUserContext(
+    organizationId: number,
+    projectId: number,
+    externalUserId: string,
+    attributes: Record<string, unknown>
+  ): Promise<void>;
   recordEvaluation(input: {
     organizationId: number;
     projectId: number;
@@ -208,6 +214,23 @@ export class MySqlEvaluationRepository implements EvaluationRepository {
       attributes,
       groupKeys: groupRows.map((r) => String(r.group_key))
     };
+  }
+
+  async upsertUserContext(
+    organizationId: number,
+    projectId: number,
+    externalUserId: string,
+    attributes: Record<string, unknown>
+  ): Promise<void> {
+    await this.pool.query<ResultSetHeader>(
+      `INSERT INTO application_users (
+         organization_id, project_id, external_user_id, attributes_json
+       ) VALUES (?, ?, ?, CAST(? AS JSON))
+       ON DUPLICATE KEY UPDATE
+         attributes_json = JSON_MERGE_PATCH(attributes_json, VALUES(attributes_json)),
+         last_seen_at = NOW()`,
+      [organizationId, projectId, externalUserId, JSON.stringify(attributes)]
+    );
   }
 
   async recordEvaluation(input: {

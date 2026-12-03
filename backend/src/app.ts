@@ -113,9 +113,18 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
 
   app.use(helmet());
+  const allowedOrigins = new Set(
+    (options.corsOrigin ?? process.env.CORS_ORIGIN ?? 'http://localhost:5173')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  );
+  allowedOrigins.add('http://localhost:5174');
   app.use(
     cors({
-      origin: options.corsOrigin ?? process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+      origin: (origin, callback) => {
+        callback(null, !origin || allowedOrigins.has('*') || allowedOrigins.has(origin));
+      },
       credentials: true
     })
   );
